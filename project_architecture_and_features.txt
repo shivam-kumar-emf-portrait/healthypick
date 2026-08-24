@@ -1,0 +1,101 @@
+# =================================================================================
+# HEALTHYPICK - COMPREHENSIVE PROJECT ARCHITECTURE & INTERVIEW GUIDE
+# =================================================================================
+
+This document serves as an exhaustive guide to the HealthyPick application. It is designed to be used as a master reference for developers, a project hand-off document, and a preparation guide for technical interviews regarding this specific codebase.
+
+-----------------------------------------------------------------------------------
+## PART 1: DEEP DIVE INTO TECHNOLOGY STACK & ARCHITECTURE
+-----------------------------------------------------------------------------------
+
+### 1.1 Frontend Framework: React Native with Expo & Expo Router
+- **What it is:** A framework for building native apps using React and TypeScript.
+- **Why Expo:** We utilized the Expo Managed Workflow to avoid the immense boilerplate of Bare React Native. Expo provides "Over-The-Air" (OTA) updates, bypassing the App Store review process for JavaScript changes. It also auto-links native modules.
+- **Why Expo Router:** We migrated away from standard React Navigation to Expo Router. Expo Router brings file-based routing (like Next.js on the web) to mobile. This means the folder structure `app/(tabs)/index.tsx` automatically dictates the navigation state, deeply linking URLs seamlessly across Android and iOS.
+- **Alternatives Rejected:** 
+  - *Flutter:* Uses Dart, which silos the codebase away from our web-oriented JavaScript backend.
+  - *Bare React Native:* Requires modifying `AppDelegate.mm` and `MainActivity.java` manually, increasing maintenance burden.
+
+### 1.2 Backend Framework: NestJS (Node.js)
+- **What it is:** A progressive Node.js framework built with and fully supporting TypeScript.
+- **Why NestJS:** We built the backend using NestJS because it enforces a highly scalable, enterprise-level architecture out-of-the-box. It uses Dependency Injection (DI) and separates logic into Controllers (handling HTTP routes) and Services (handling business logic).
+- **Alternatives Rejected:**
+  - *Express.js:* Express is unopinionated. In large applications, Express rapidly devolves into "spaghetti code" without strict architectural guidelines. NestJS forces clean code separation.
+  - *Django/Python:* We wanted a unified language (TypeScript) across both the mobile frontend and the backend.
+
+### 1.3 Database & ORM: Prisma + PostgreSQL
+- **What it is:** Prisma is a next-generation ORM that auto-generates a type-safe database client.
+- **Why Prisma:** Prisma parses a `schema.prisma` file and generates strict TypeScript types. This means if a database column is renamed, the TypeScript compiler will immediately throw errors in the backend code before it is even run, preventing runtime crashes.
+- **Alternatives Rejected:**
+  - *TypeORM:* Relies heavily on complex decorators and reflects, which often leads to obscure runtime mapping errors.
+
+### 1.4 Authentication: Clerk
+- **What it is:** A complete suite of embeddable UIs, flexible APIs, and admin dashboards to authenticate and manage users.
+- **Why Clerk:** Building secure authentication (salting, hashing, JWT rotation, session invalidation, OAuth providers) is extremely risky and time-consuming. Clerk handles all of this, including advanced features like Two-Factor Authentication (2FA) and Google Sign-In, instantly.
+- **How it integrates:** The mobile frontend communicates directly with Clerk via `@clerk/clerk-expo`. The backend verifies Clerk tokens via middleware to secure API routes.
+
+### 1.5 AI Integration: OpenRouter API
+- **What it is:** A unified API router that aggregates dozens of LLM (Large Language Model) providers.
+- **Why OpenRouter:** Instead of hard-coding an OpenAI or Google API integration, OpenRouter acts as a middleware. If Google's Gemma model goes down, our backend `ai.service.ts` uses an array of fallback models (e.g., switching instantly to Llama 3 or DeepSeek) ensuring 100% uptime for the chatbot.
+
+### 1.6 UI & Styling: Custom Glassmorphic Theme System
+- **What it is:** A custom-built React Context (`ThemeContext`) coupled with React Native `StyleSheet`.
+- **Why Custom:** We built a centralized theme provider that injects a `theme` object containing colors like `surfaceGlass` and `borderAccent`. This allows instant, app-wide toggling between Light and Dark modes without restarting the app. We prioritized a premium, translucent "glassmorphic" aesthetic.
+- **Alternatives Rejected:**
+  - *NativeWind (Tailwind for RN):* Compiling Tailwind classes into React Native styles can occasionally cause performance hiccups or fail to render complex native elevations correctly on Android.
+
+-----------------------------------------------------------------------------------
+## PART 2: DETAILED FEATURE MAP & CODE DIRECTORIES
+-----------------------------------------------------------------------------------
+
+### 2.1 Authentication Subsystem (`mobile-app/app/(auth)/`)
+- **`login.tsx`:** 
+  - *Features:* Email/Password authentication, Google OAuth trigger, Forgot Password logic.
+  - *Custom Logic:* Contains a fully custom, heavily styled Two-Factor Authentication (2FA) state. It intercepts Clerk's `needs_second_factor` status, dynamically renders a 6-digit OTP input UI, handles focus states without breaking Android layouts, and submits the 2FA code back to Clerk.
+- **`register.tsx`:** 
+  - *Features:* New user creation, data validation, and email verification step (OTP).
+
+### 2.2 Core Application Shell (`mobile-app/app/(tabs)/`)
+- **`_layout.tsx`:** The root tab navigator. Customizes the bottom tab bar with dynamic icons and theme-aware colors based on the `ThemeContext`.
+- **`index.tsx` (Dashboard):** Fetches the latest featured healthy products and categories from the backend. Utilizes horizontal `FlatList` components for performant swiping.
+- **`categories.tsx`:** A grid layout listing all available product categories.
+- **`ask-ai.tsx`:** 
+  - *Features:* A real-time chat interface. 
+  - *Logic:* Maps user inputs to a chat array, sends the history to the backend `/ai/conversation` endpoint, and appends the AI's response. Handles loading states natively.
+- **`profile.tsx`:** Displays the Clerk user profile data, manages session logout, and contains the critical Light/Dark mode toggle switch.
+
+### 2.3 Standalone Screens & Modals
+- **`mobile-app/app/favorites.tsx`:** A dedicated screen displaying the user's liked items. It uses a `ThemedStack` to ensure the native Android background color perfectly matches the dark mode theme, preventing white flashes during navigation.
+
+### 2.4 Admin Dashboard (`mobile-app/app/(admin)/`)
+- **`index.tsx` (Admin Hub):** Accessible only to users with Admin roles. Displays metrics.
+- **`categories/index.tsx` & `categories/form.tsx`:** Screens for full CRUD operations on categories. Forms include customized input styling and image-picker integrations.
+- **`products/index.tsx` & `products/form.tsx`:** Complex forms for adding new products to the database, assigning them to categories, and managing metadata.
+
+### 2.5 Backend Micro-Services (`backend/src/`)
+- **`ai/` module:** 
+  - *Service (`ai.service.ts`):* Manages the HTTP requests to OpenRouter. Contains the robust fallback array of model slugs. If a primary model returns a 404 or 429 (Rate Limit), it catches the error and seamlessly attempts the next model in the array.
+- **`users/` module:** Syncs user data. When a user registers on the mobile app via Clerk, a webhook triggers this endpoint to mirror the user profile in our local PostgreSQL database for relational queries.
+- **`products/` & `categories/` modules:** RESTful endpoints built with NestJS decorators (`@Get()`, `@Post()`). Uses Prisma Client to execute database queries safely.
+
+-----------------------------------------------------------------------------------
+## PART 3: COMMON INTERVIEW QUESTIONS & ANSWERS
+-----------------------------------------------------------------------------------
+
+**Q1: "How did you handle state management across the mobile app?"**
+*Answer:* For global state like themes and user sessions, we utilized React Context (`ThemeContext`) and Clerk's built-in session providers. This avoids the massive boilerplate of Redux. For local component state (like form inputs in the Admin dashboard or chat history in the AI screen), we relied heavily on standard `useState` and `useCallback` hooks to prevent unnecessary re-renders.
+
+**Q2: "Can you explain the AI architecture in this project? What happens if the AI provider goes down?"**
+*Answer:* The mobile app never talks to the AI directly; it talks to our NestJS backend. The backend uses the OpenRouter API. We implemented a "waterfall fallback" system in `ai.service.ts`. We define an array of models (e.g., Gemma, Llama, DeepSeek). The service attempts the first model; if it throws an error (like a 500 server error or 404), the `try/catch` block intercepts it, logs the failure, and instantly retries the request using the next model in the array. This guarantees high availability for the end user.
+
+**Q3: "How does your theming system work, and what specific Android bugs did you encounter?"**
+*Answer:* We built a `useTheme` hook that provides a dynamic palette of colors. However, React Native handles layouts differently on iOS and Android. For example, dynamically changing the `elevation` property on Android to simulate a glowing border caused the native Android rendering engine to unmount and remount the `TextInput` layer. This completely broke user focus, causing the cursor to jump randomly. I solved this by removing dynamic `elevation` on Android and strictly using `borderColor` toggles, while retaining rich `shadowOpacity` properties for iOS.
+
+**Q4: "Why did you choose NestJS over Express for the backend?"**
+*Answer:* As the application scales to include AI logic, user syncing, product management, and favorites, Express becomes very difficult to manage. NestJS provides a strict, Angular-like architecture. It forced us to separate our route definitions (Controllers) from our business logic (Services) and database interactions (Prisma). The built-in Dependency Injection makes unit testing significantly easier in the future.
+
+**Q5: "How is the app secured?"**
+*Answer:* We offloaded identity management to Clerk. The mobile app obtains a short-lived JWT (JSON Web Token) from Clerk upon login. Every request made to the NestJS backend includes this token in the `Authorization: Bearer` header. The backend has a global guard that intercepts requests, validates the JWT signature against Clerk's public keys, and rejects unauthorized requests before they ever reach the controllers. We also implemented Two-Factor Authentication (2FA) handling directly inside our custom native login screens.
+
+**Q6: "How did you solve the 'White Flash' navigation bug in React Native?"**
+*Answer:* React Native's `Stack` navigator defaults to a white native background, regardless of what React components you render inside it. In Dark Mode, this causes a blinding white flash during screen transitions. I fixed this by creating a wrapper `ThemedStack` component in `_layout.tsx` that reads from our `ThemeContext` and dynamically injects `contentStyle: { backgroundColor: theme.background }` directly into the native screen options, ensuring the underlying native view is completely dark before the React components even mount.
