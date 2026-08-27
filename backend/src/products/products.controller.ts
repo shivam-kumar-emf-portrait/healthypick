@@ -14,8 +14,9 @@ export class ProductsController {
     @Query('q') q?: string,
     @Query('sortBy') sortBy?: string,
     @Query('order') order?: 'asc' | 'desc',
+    @Query('categoryId') categoryId?: string,
   ) {
-    return this.productsService.findAll(q, sortBy, order);
+    return this.productsService.findAll(q, sortBy, order, categoryId);
   }
 
   @Get(':id')

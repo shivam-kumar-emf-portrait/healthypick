@@ -6,9 +6,13 @@ import { CreateProductDto, UpdateProductDto } from './dto/product.dto';
 export class ProductsService {
   constructor(private prisma: PrismaService) {}
 
-  async findAll(q?: string, sortBy?: string, order: 'asc' | 'desc' = 'asc') {
+  async findAll(q?: string, sortBy?: string, order: 'asc' | 'desc' = 'asc', categoryId?: string) {
     const where: any = { isVisible: true };
     
+    if (categoryId) {
+      where.categoryId = categoryId;
+    }
+
     if (q) {
       where.OR = [
         { name: { contains: q, mode: 'insensitive' } },
