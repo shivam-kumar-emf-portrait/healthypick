@@ -24,7 +24,8 @@ import { FavoritesModule } from './favorites/favorites.module';
     UsersModule, 
     CategoriesModule, 
     ProductsModule, 
-    AiModule, FavoritesModule
+    AiModule, FavoritesModule,
+    ImagesModule
   ],
   controllers: [AppController],
   providers: [
