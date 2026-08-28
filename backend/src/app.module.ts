@@ -13,6 +13,8 @@ import { ScheduleModule } from '@nestjs/schedule';
 import { AllExceptionsFilter } from './common/filters/all-exceptions.filter';
 import { FavoritesModule } from './favorites/favorites.module';
 
+import { AdvertisementsModule } from './advertisements/advertisements.module';
+
 @Module({
   imports: [
     ThrottlerModule.forRoot([{
@@ -25,7 +27,8 @@ import { FavoritesModule } from './favorites/favorites.module';
     CategoriesModule, 
     ProductsModule, 
     AiModule, FavoritesModule,
-    ImagesModule
+    ImagesModule,
+    AdvertisementsModule
   ],
   controllers: [AppController],
   providers: [

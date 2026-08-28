@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { TouchableOpacity, StyleSheet, ActivityIndicator } from 'react-native';
+import { TouchableOpacity, StyleSheet, ActivityIndicator, Platform, ToastAndroid, Alert } from 'react-native';
 import { Heart } from 'lucide-react-native';
 import { api } from '../lib/api';
 import { useTheme } from '../context/ThemeContext';
@@ -33,16 +33,29 @@ export const FavoriteButton: React.FC<FavoriteButtonProps> = ({ productId, size 
   const toggleFavorite = async () => {
     if (toggling) return;
     setToggling(true);
+    
     // Optimistic update
     setIsFavorite(prev => !prev);
     
     try {
       const res = await api.post(`/favorites/${productId}/toggle`);
-      setIsFavorite(res.data.favorited);
-    } catch (error) {
+      const newStatus = res.data.favorited;
+      setIsFavorite(newStatus);
+      
+      // Feedback
+      if (Platform.OS === 'android') {
+        ToastAndroid.show(newStatus ? 'Product saved.' : 'Product removed from saved.', ToastAndroid.SHORT);
+      }
+    } catch (error: any) {
       console.error('Failed to toggle favorite', error);
       // Revert on error
       setIsFavorite(prev => !prev);
+      
+      if (Platform.OS === 'android') {
+        ToastAndroid.show(error?.response?.data?.message || 'Failed to update saved status', ToastAndroid.SHORT);
+      } else {
+        Alert.alert('Error', error?.response?.data?.message || 'Failed to update saved status');
+      }
     } finally {
       setToggling(false);
     }

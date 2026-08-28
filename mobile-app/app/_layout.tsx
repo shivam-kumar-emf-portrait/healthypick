@@ -57,7 +57,7 @@ function ThemedStack() {
       <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
       <Stack.Screen name="(auth)" options={{ headerShown: false, animation: 'fade' }} />
       <Stack.Screen
-        name="product"
+        name="product/[id]"
         options={{
           headerShown: true,
           title: 'Product',

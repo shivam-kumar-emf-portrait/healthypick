@@ -1,5 +1,5 @@
 import { useState, useRef, useEffect } from 'react';
-import { View, Text, StyleSheet, TextInput, FlatList, SafeAreaView, KeyboardAvoidingView, Platform, LayoutAnimation, UIManager, ScrollView, StatusBar } from 'react-native';
+import { View, Text, StyleSheet, TextInput, FlatList, SafeAreaView, KeyboardAvoidingView, Platform, LayoutAnimation, UIManager, ScrollView, StatusBar, Keyboard } from 'react-native';
 import { Send, Sparkles, Bot } from 'lucide-react-native';
 import { api } from '../../lib/api';
 import { RADIUS } from '../../constants/theme';
@@ -44,6 +44,17 @@ export default function ChatScreen() {
   const [loading, setLoading] = useState(false);
   const [sessionId, setSessionId] = useState(null);
   const flatListRef = useRef<FlatList>(null);
+
+  const [keyboardVisible, setKeyboardVisible] = useState(false);
+
+  useEffect(() => {
+    const showSub = Keyboard.addListener(Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow', () => setKeyboardVisible(true));
+    const hideSub = Keyboard.addListener(Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide', () => setKeyboardVisible(false));
+    return () => {
+      showSub.remove();
+      hideSub.remove();
+    };
+  }, []);
 
   useEffect(() => {
     // Scroll to bottom when messages change
@@ -128,7 +139,8 @@ export default function ChatScreen() {
 
       <KeyboardAvoidingView 
         style={{ flex: 1 }} 
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+        behavior={Platform.OS === 'ios' ? 'padding' : 'padding'}
+        keyboardVerticalOffset={Platform.OS === 'ios' ? 0 : 20}
       >
         <FlatList
           ref={flatListRef}
@@ -167,7 +179,7 @@ export default function ChatScreen() {
           </View>
         )}
 
-        <View style={{ flexDirection: 'row', padding: 12, paddingHorizontal: 16, backgroundColor: theme.surface, borderTopWidth: 1, borderTopColor: theme.border, alignItems: 'flex-end', paddingBottom: Platform.OS === 'ios' ? 24 : 100 }}>
+        <View style={{ flexDirection: 'row', padding: 12, paddingHorizontal: 16, backgroundColor: theme.surface, borderTopWidth: 1, borderTopColor: theme.border, alignItems: 'flex-end', paddingBottom: keyboardVisible ? 24 : (Platform.OS === 'ios' ? 24 : 100) }}>
           <TextInput
             style={{ flex: 1, backgroundColor: theme.surfaceGlass, borderRadius: RADIUS.full, paddingHorizontal: 20, paddingTop: 12, paddingBottom: 12, fontSize: 15, color: theme.textPrimary, maxHeight: 120, minHeight: 48, borderWidth: 1, borderColor: theme.border }}
             placeholder="Ask HealthyPick AI..."
@@ -175,7 +187,9 @@ export default function ChatScreen() {
             value={input}
             onChangeText={setInput}
             onSubmitEditing={sendMessage}
-            multiline
+            returnKeyType="send"
+            blurOnSubmit={false}
+            multiline={false}
           />
           <AnimatedPressable 
             style={{ backgroundColor: (!input.trim() || loading) ? theme.borderDark : theme.aiAccent, width: 48, height: 48, borderRadius: 24, justifyContent: 'center', alignItems: 'center', marginLeft: 12, shadowColor: theme.aiAccent, shadowOffset: { width: 0, height: 4 }, shadowOpacity: (!input.trim() || loading) ? 0 : 0.5, shadowRadius: 12, elevation: (!input.trim() || loading) ? 0 : 5 }} 

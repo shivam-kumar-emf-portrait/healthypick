@@ -44,6 +44,19 @@ export default function AdminDashboard() {
               <Text style={{ fontSize: 13, color: theme.textSecondary, lineHeight: 18 }}>Update product details, descriptions, and images</Text>
             </View>
           </AnimatedPressable>
+
+          <AnimatedPressable
+            style={{ backgroundColor: theme.surface, borderRadius: RADIUS.lg, padding: 20, flexDirection: 'row', alignItems: 'center', borderWidth: 1, borderColor: theme.border, shadowColor: '#000', shadowOffset: { width: 0, height: 2 }, shadowOpacity: isDark ? 0.25 : 0.06, shadowRadius: 8, elevation: 3 }}
+            onPress={() => router.push('/(admin)/advertisements/index')}
+          >
+            <View style={{ width: 56, height: 56, borderRadius: RADIUS.md, backgroundColor: 'rgba(236,72,153,0.15)', justifyContent: 'center', alignItems: 'center', marginRight: 16 }}>
+              <LayoutList size={28} color="#f472b6" />
+            </View>
+            <View style={{ flex: 1 }}>
+              <Text style={{ fontSize: 17, fontWeight: '700', color: theme.textPrimary, marginBottom: 4 }}>Manage Advertisements</Text>
+              <Text style={{ fontSize: 13, color: theme.textSecondary, lineHeight: 18 }}>Create and manage dynamic featured cards</Text>
+            </View>
+          </AnimatedPressable>
         </View>
 
         <AnimatedPressable

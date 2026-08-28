@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { View, Text, FlatList, Image, SafeAreaView, StatusBar } from 'react-native';
+import { View, Text, FlatList, Image, SafeAreaView, StatusBar, Alert } from 'react-native';
 import { useRouter } from 'expo-router';
 import { Plus, Edit2, Trash2 } from 'lucide-react-native';
 import { api } from '../../../lib/api';
@@ -27,13 +27,114 @@ export default function CategoriesList() {
     }
   };
 
+  const [deletingId, setDeletingId] = useState<string | null>(null);
+
   const handleDelete = async (id: string) => {
+    if (deletingId) return;
+    setDeletingId(id);
+
     try {
-      await api.delete(`/categories/${id}`);
-      fetchCategories();
+      // 1. Fetch products to check dependencies
+      const res = await api.get('/products');
+      const categoryProducts = res.data.filter((p: any) => p.categoryId === id);
+
+      if (categoryProducts.length === 0) {
+        // 2. Safe to delete
+        Alert.alert('Delete Category', 'Are you sure you want to delete this category?', [
+          { text: 'Cancel', style: 'cancel', onPress: () => setDeletingId(null) },
+          { 
+            text: 'Delete', 
+            style: 'destructive', 
+            onPress: async () => {
+              try {
+                await api.delete(`/categories/${id}`);
+                fetchCategories();
+                Alert.alert('Success', 'Category deleted successfully.');
+              } catch (error) {
+                console.error(error);
+                Alert.alert('Error', 'Failed to delete category.');
+              } finally {
+                setDeletingId(null);
+              }
+            }
+          }
+        ]);
+      } else {
+        // 3. Category contains products
+        Alert.alert(
+          'Products exist in this category',
+          `This category contains ${categoryProducts.length} product(s). What would you like to do?`,
+          [
+            { 
+              text: 'Cancel', 
+              style: 'cancel',
+              onPress: () => setDeletingId(null)
+            },
+            {
+              text: 'Select products to delete',
+              onPress: () => {
+                setDeletingId(null);
+                router.push({ pathname: '/(admin)/categories/delete-products', params: { categoryId: id } });
+              }
+            },
+            {
+              text: 'Delete all products',
+              style: 'destructive',
+              onPress: () => confirmBulkDelete(id, categoryProducts)
+            }
+          ]
+        );
+      }
     } catch (error) {
       console.error(error);
+      Alert.alert('Error', 'Failed to verify category dependencies.');
+      setDeletingId(null);
     }
+  };
+
+  const confirmBulkDelete = (categoryId: string, products: any[]) => {
+    Alert.alert(
+      'Delete all products?',
+      `This will permanently delete all ${products.length} product(s) in this category.`,
+      [
+        { text: 'Cancel', style: 'cancel', onPress: () => setDeletingId(null) },
+        {
+          text: 'Delete All',
+          style: 'destructive',
+          onPress: async () => {
+            let hasError = false;
+            // 4. Sequential DELETE
+            for (const product of products) {
+              try {
+                await api.delete(`/products/${product.id}`);
+              } catch (err) {
+                console.error(`Failed to delete product ${product.id}`, err);
+                hasError = true;
+                break; // Stop on first failure
+              }
+            }
+
+            if (hasError) {
+              setDeletingId(null);
+              Alert.alert('Error', 'Category was not deleted because some products could not be deleted.');
+              return;
+            }
+
+            // 5. Delete category after successful product deletions
+            try {
+              await api.delete(`/categories/${categoryId}`);
+              fetchCategories();
+              Alert.alert('Success', 'Category and products deleted successfully.');
+            } catch (err) {
+              console.error(err);
+              Alert.alert('Error', 'Products were deleted, but failed to delete the category.');
+            } finally {
+              setDeletingId(null);
+            }
+          }
+        }
+      ]
+    );
   };
 
   if (loading) {

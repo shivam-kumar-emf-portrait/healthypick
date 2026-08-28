@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react';
-import { View, Text, StyleSheet, ScrollView, Image, SafeAreaView, ActivityIndicator, Linking, Alert, Dimensions } from 'react-native';
+import { View, Text, StyleSheet, ScrollView, Image, ActivityIndicator, Linking, Alert, Dimensions } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { api } from '../../lib/api';
 import { ArrowLeft, ExternalLink, ShieldCheck, ShoppingCart, Tag } from 'lucide-react-native';
@@ -7,12 +8,14 @@ import { FavoriteButton } from '../../components/FavoriteButton';
 import { COLORS, SHADOWS, RADIUS } from '../../constants/theme';
 import { Skeleton } from '../../components/Skeleton';
 import { AnimatedPressable } from '../../components/AnimatedPressable';
+import { ImageViewerModal } from '../../components/ImageViewerModal';
 
 const { width } = Dimensions.get('window');
 
 export default function ProductDetailScreen() {
   const { id } = useLocalSearchParams();
   const router = useRouter();
+  const insets = useSafeAreaInsets();
   const [product, setProduct] = useState<any>(null);
   const [loading, setLoading] = useState(true);
 
@@ -35,9 +38,12 @@ export default function ProductDetailScreen() {
     }
   };
 
+  const [viewerVisible, setViewerVisible] = useState(false);
+  const [viewerImage, setViewerImage] = useState('');
+
   if (loading) {
     return (
-      <SafeAreaView style={styles.container}>
+      <View style={[styles.container, { paddingTop: insets.top }]}>
         <View style={styles.header}>
           <Skeleton width={40} height={40} borderRadius={20} />
           <Skeleton width={150} height={20} />
@@ -53,14 +59,14 @@ export default function ProductDetailScreen() {
             <Skeleton width={100} height={32} borderRadius={16} />
           </View>
         </View>
-      </SafeAreaView>
+      </View>
     );
   }
 
   if (!product) return null;
 
   return (
-    <SafeAreaView style={styles.container}>
+    <View style={[styles.container, { paddingTop: insets.top }]}>
       <View style={styles.header}>
         <AnimatedPressable style={styles.backButton} onPress={() => router.back()}>
           <ArrowLeft size={24} color={COLORS.textPrimary} />
@@ -73,32 +79,28 @@ export default function ProductDetailScreen() {
 
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scrollContent}>
         <ScrollView horizontal pagingEnabled showsHorizontalScrollIndicator={false} style={styles.imageCarousel}>
-          <Image 
-            source={{ uri: product.mainImageUrl || product.images?.[0]?.url || 'https://via.placeholder.com/400' }} 
-            style={styles.image} 
-            resizeMode="cover"
-          />
-          {product.images?.map((img: any, i: number) => (
+          <AnimatedPressable onPress={() => { setViewerImage(product.mainImageUrl || product.images?.[0]?.url || 'https://via.placeholder.com/400'); setViewerVisible(true); }}>
             <Image 
-              key={i}
-              source={{ uri: img.url }} 
+              source={{ uri: product.mainImageUrl || product.images?.[0]?.url || 'https://via.placeholder.com/400' }} 
               style={styles.image} 
               resizeMode="cover"
             />
+          </AnimatedPressable>
+          {product.images?.map((img: any, i: number) => (
+            <AnimatedPressable key={i} onPress={() => { setViewerImage(img.url); setViewerVisible(true); }}>
+              <Image 
+                source={{ uri: img.url }} 
+                style={styles.image} 
+                resizeMode="cover"
+              />
+            </AnimatedPressable>
           ))}
-          {product.nutritionImageUrl && (
-            <Image 
-              source={{ uri: product.nutritionImageUrl }} 
-              style={styles.image} 
-              resizeMode="contain"
-            />
-          )}
         </ScrollView>
         
         <View style={styles.infoContainer}>
           <Text style={styles.brand}>{product.brand}</Text>
           <Text style={styles.name}>{product.name}</Text>
-          {product.price && <Text style={styles.price}>${Number(product.price).toFixed(2)}</Text>}
+          {product.price && <Text style={styles.price}>₹{Number(product.price).toFixed(2)}</Text>}
           
           {/* Extract potential chips from description (comma separated) */}
           {product.description && (
@@ -133,6 +135,19 @@ export default function ProductDetailScreen() {
             </View>
           )}
 
+          {product.nutritionImageUrl && (
+            <View style={{ marginBottom: 24 }}>
+              <Text style={styles.sectionTitle}>Nutrition Label</Text>
+              <AnimatedPressable onPress={() => { setViewerImage(product.nutritionImageUrl); setViewerVisible(true); }}>
+                <Image 
+                  source={{ uri: product.nutritionImageUrl }} 
+                  style={{ width: '100%', height: 300, borderRadius: RADIUS.md, backgroundColor: COLORS.surface }} 
+                  resizeMode="contain"
+                />
+              </AnimatedPressable>
+            </View>
+          )}
+
           <View style={styles.descriptionBox}>
             <Text style={styles.sectionTitle}>Nutrition Facts (per serving)</Text>
             <View style={styles.nutritionGrid}>
@@ -163,7 +178,16 @@ export default function ProductDetailScreen() {
           )}
         </View>
       </ScrollView>
-    </SafeAreaView>
+
+      {viewerVisible && (
+        <View style={StyleSheet.absoluteFill}>
+          <ImageViewerModal 
+            imageUrl={viewerImage} 
+            onClose={() => setViewerVisible(false)} 
+          />
+        </View>
+      )}
+    </View>
   );
 }
 

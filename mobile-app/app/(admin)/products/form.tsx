@@ -1,12 +1,77 @@
 import { useState, useEffect } from 'react';
-import { View, Text, TextInput, ScrollView, ActivityIndicator, Alert, Image, TouchableOpacity, SafeAreaView, StatusBar } from 'react-native';
+import { View, Text, TextInput, ScrollView, ActivityIndicator, Alert, Image, TouchableOpacity, StatusBar, KeyboardAvoidingView, Platform } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import * as ImagePicker from 'expo-image-picker';
-import { Camera, Save, ArrowLeft, Plus, Trash2 } from 'lucide-react-native';
-import { api } from '../../../lib/api';
+import { Camera, Save, ArrowLeft, Plus, Trash2, Check, X, RefreshCw } from 'lucide-react-native';
+import { api, uploadImage } from '../../../lib/api';
 import { RADIUS } from '../../../constants/theme';
 import { AnimatedPressable } from '../../../components/AnimatedPressable';
 import { useTheme } from '../../../context/ThemeContext';
+
+const ImageUploaderUI = ({ title, aspect, pendingFile, confirmedFile, existingUrl, isExistingRemoved, onPick, onConfirm, onCancel, onRemoveConfirmed, onRemoveExisting, theme }: any) => {
+  const ratio = aspect[0] / aspect[1];
+  return (
+    <View style={{ marginBottom: 24 }}>
+      <Text style={{ fontSize: 13, fontWeight: '600', color: theme.textSecondary, marginBottom: 8, textTransform: 'uppercase', letterSpacing: 0.5 }}>{title}</Text>
+      
+      {pendingFile ? (
+        <View style={{ width: '100%', aspectRatio: ratio, borderRadius: RADIUS.md, overflow: 'hidden', backgroundColor: theme.surfaceGlass, borderWidth: 2, borderColor: theme.primary }}>
+          <Image source={{ uri: pendingFile.uri }} style={{ width: '100%', height: '100%', resizeMode: 'contain' }} />
+          <View style={{ position: 'absolute', bottom: 0, left: 0, right: 0, flexDirection: 'row', backgroundColor: 'rgba(0,0,0,0.7)', padding: 10, justifyContent: 'space-around' }}>
+            <TouchableOpacity onPress={onCancel} style={{ flexDirection: 'row', alignItems: 'center' }}>
+              <Trash2 color="#ef4444" size={20} />
+              <Text style={{ color: '#ef4444', fontWeight: 'bold', marginLeft: 4 }}>Remove</Text>
+            </TouchableOpacity>
+            <TouchableOpacity onPress={onPick} style={{ flexDirection: 'row', alignItems: 'center' }}>
+              <RefreshCw color="#fff" size={20} />
+              <Text style={{ color: '#fff', fontWeight: 'bold', marginLeft: 4 }}>Replace</Text>
+            </TouchableOpacity>
+            <TouchableOpacity onPress={onConfirm} style={{ flexDirection: 'row', alignItems: 'center' }}>
+              <Check color="#3b82f6" size={20} />
+              <Text style={{ color: '#3b82f6', fontWeight: 'bold', marginLeft: 4 }}>Confirm ✓</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      ) : confirmedFile ? (
+        <View style={{ width: '100%', aspectRatio: ratio, borderRadius: RADIUS.md, overflow: 'hidden', backgroundColor: theme.surfaceGlass, borderWidth: 1, borderColor: theme.border }}>
+          <Image source={{ uri: confirmedFile.uri }} style={{ width: '100%', height: '100%', resizeMode: 'cover' }} />
+          <View style={{ position: 'absolute', top: 8, right: 8, flexDirection: 'row' }}>
+            <TouchableOpacity onPress={onPick} style={{ backgroundColor: 'rgba(0,0,0,0.6)', padding: 8, borderRadius: 20, marginRight: 8 }}>
+              <RefreshCw color="#fff" size={16} />
+            </TouchableOpacity>
+            <TouchableOpacity onPress={onRemoveConfirmed} style={{ backgroundColor: 'rgba(239,68,68,0.9)', padding: 8, borderRadius: 20 }}>
+              <Trash2 color="#fff" size={16} />
+            </TouchableOpacity>
+          </View>
+          <View style={{ position: 'absolute', bottom: 8, left: 8, backgroundColor: 'rgba(34,197,94,0.9)', paddingHorizontal: 10, paddingVertical: 4, borderRadius: 12 }}>
+            <Text style={{ color: '#fff', fontSize: 12, fontWeight: 'bold' }}>✓ Ready</Text>
+          </View>
+        </View>
+      ) : (!isExistingRemoved && existingUrl) ? (
+        <View style={{ width: '100%', aspectRatio: ratio, borderRadius: RADIUS.md, overflow: 'hidden', backgroundColor: theme.surfaceGlass, borderWidth: 1, borderColor: theme.border }}>
+          <Image source={{ uri: existingUrl }} style={{ width: '100%', height: '100%', resizeMode: 'cover' }} />
+          <View style={{ position: 'absolute', top: 8, right: 8, flexDirection: 'row' }}>
+            <TouchableOpacity onPress={onPick} style={{ backgroundColor: 'rgba(0,0,0,0.6)', padding: 8, borderRadius: 20, marginRight: 8 }}>
+              <RefreshCw color="#fff" size={16} />
+            </TouchableOpacity>
+            <TouchableOpacity onPress={onRemoveExisting} style={{ backgroundColor: 'rgba(239,68,68,0.9)', padding: 8, borderRadius: 20 }}>
+              <Trash2 color="#fff" size={16} />
+            </TouchableOpacity>
+          </View>
+        </View>
+      ) : (
+        <AnimatedPressable
+          style={{ width: '100%', aspectRatio: ratio, borderRadius: RADIUS.md, backgroundColor: theme.surfaceGlass, borderWidth: 1.5, borderColor: theme.border, borderStyle: 'dashed', justifyContent: 'center', alignItems: 'center' }}
+          onPress={onPick}
+        >
+          <Camera size={32} color={theme.textSecondary} />
+          <Text style={{ color: theme.textSecondary, marginTop: 8, fontSize: 14, fontWeight: '600' }}>Select Image</Text>
+        </AnimatedPressable>
+      )}
+    </View>
+  );
+};
 
 export default function ProductForm() {
   const { theme, isDark } = useTheme();
@@ -18,7 +83,6 @@ export default function ProductForm() {
   const [saving, setSaving] = useState(false);
   const [categories, setCategories] = useState<any[]>([]);
 
-  // Form State
   const [name, setName] = useState('');
   const [brand, setBrand] = useState('');
   const [categoryId, setCategoryId] = useState('');
@@ -27,7 +91,6 @@ export default function ProductForm() {
   const [isVisible, setIsVisible] = useState(true);
   const [price, setPrice] = useState('');
 
-  // Nutrition Facts
   const [calories, setCalories] = useState('');
   const [protein, setProtein] = useState('');
   const [carbs, setCarbs] = useState('');
@@ -39,19 +102,24 @@ export default function ProductForm() {
   const [sodium, setSodium] = useState('');
   const [nutritionText, setNutritionText] = useState('');
 
-  // Links
   const [links, setLinks] = useState<{ id?: string, storeName: string, url: string }[]>([]);
 
-  // Image states
-  const [mainImageUri, setMainImageUri] = useState('');
-  const [mainImagePath, setMainImagePath] = useState('');
-  const [mainImageFile, setMainImageFile] = useState<any>(null);
-  
-  const [nutritionImageUri, setNutritionImageUri] = useState('');
-  const [nutritionImagePath, setNutritionImagePath] = useState('');
-  const [nutritionImageFile, setNutritionImageFile] = useState<any>(null);
+  // Main Image States
+  const [existingMainImageUrl, setExistingMainImageUrl] = useState('');
+  const [existingMainImagePath, setExistingMainImagePath] = useState('');
+  const [pendingMainImageFile, setPendingMainImageFile] = useState<any>(null);
+  const [confirmedMainImageFile, setConfirmedMainImageFile] = useState<any>(null);
+  const [isMainRemoved, setIsMainRemoved] = useState(false);
 
-  const [additionalImages, setAdditionalImages] = useState<{ id?: string, url: string, path?: string, file?: any }[]>([]);
+  // Nutrition Image States
+  const [existingNutritionImageUrl, setExistingNutritionImageUrl] = useState('');
+  const [existingNutritionImagePath, setExistingNutritionImagePath] = useState('');
+  const [pendingNutritionImageFile, setPendingNutritionImageFile] = useState<any>(null);
+  const [confirmedNutritionImageFile, setConfirmedNutritionImageFile] = useState<any>(null);
+  const [isNutritionRemoved, setIsNutritionRemoved] = useState(false);
+
+  // Additional Images States
+  const [additionalImages, setAdditionalImages] = useState<{ id?: string, url: string, path?: string, pendingFile?: any, confirmedFile?: any }[]>([]);
 
   useEffect(() => {
     fetchInitialData();
@@ -85,13 +153,13 @@ export default function ProductForm() {
         
         setPrice(p.price?.toString() || '');
         
-        setMainImageUri(p.mainImageUrl || '');
-        setMainImagePath(p.mainImagePath || '');
-        setNutritionImageUri(p.nutritionImageUrl || '');
-        setNutritionImagePath(p.nutritionImagePath || '');
+        setExistingMainImageUrl(p.mainImageUrl || '');
+        setExistingMainImagePath(p.mainImagePath || '');
+        setExistingNutritionImageUrl(p.nutritionImageUrl || '');
+        setExistingNutritionImagePath(p.nutritionImagePath || '');
         
         if (p.links) setLinks(p.links);
-        if (p.images) setAdditionalImages(p.images);
+        if (p.images) setAdditionalImages(p.images.map((img: any) => ({ ...img })));
       }
     } catch (error) {
       console.error(error);
@@ -105,81 +173,70 @@ export default function ProductForm() {
     let result = await ImagePicker.launchImageLibraryAsync({
       mediaTypes: ImagePicker.MediaTypeOptions.Images,
       allowsEditing: true,
-      aspect: type === 'nutrition' ? [3, 4] : [1, 1],
+      aspect: type === 'nutrition' ? [3, 4] : [16, 9], // 16:9 for products
       quality: 0.8,
     });
 
     if (!result.canceled) {
       if (type === 'main') {
-        setMainImageFile(result.assets[0]);
-        setMainImageUri(result.assets[0].uri);
+        setPendingMainImageFile(result.assets[0]);
       } else if (type === 'nutrition') {
-        setNutritionImageFile(result.assets[0]);
-        setNutritionImageUri(result.assets[0].uri);
+        setPendingNutritionImageFile(result.assets[0]);
       } else {
-        setAdditionalImages([...additionalImages, { url: result.assets[0].uri, file: result.assets[0] }]);
+        setAdditionalImages([...additionalImages, { url: '', pendingFile: result.assets[0] }]);
       }
     }
   };
 
-  const removeAdditionalImage = (index: number) => {
-    setAdditionalImages(additionalImages.filter((_, i) => i !== index));
-  };
-
-  const addLink = () => {
-    setLinks([...links, { storeName: '', url: '' }]);
-  };
-
+  const addLink = () => setLinks([...links, { storeName: '', url: '' }]);
   const updateLink = (index: number, field: 'storeName' | 'url', value: string) => {
     const newLinks = [...links];
     newLinks[index][field] = value;
     setLinks(newLinks);
   };
-
-  const removeLink = (index: number) => {
-    setLinks(links.filter((_, i) => i !== index));
-  };
+  const removeLink = (index: number) => setLinks(links.filter((_, i) => i !== index));
 
   const handleSave = async () => {
     if (!name || !brand || !categoryId || !description) {
       return Alert.alert('Error', 'Name, Brand, Category, and Description are required');
     }
+    if (pendingMainImageFile || pendingNutritionImageFile || additionalImages.some(img => img.pendingFile)) {
+      return Alert.alert('Notice', 'Please confirm the selected image before saving.');
+    }
+    
     setSaving(true);
     
     try {
-      let finalMainImgUrl = mainImageUri;
-      let finalMainImgPath = mainImagePath;
-      let finalNutrImgUrl = nutritionImageUri;
-      let finalNutrImgPath = nutritionImagePath;
+      let finalMainImgUrl = isMainRemoved ? null : existingMainImageUrl;
+      let finalMainImgPath = isMainRemoved ? null : existingMainImagePath;
+      let finalNutrImgUrl = isNutritionRemoved ? null : existingNutritionImageUrl;
+      let finalNutrImgPath = isNutritionRemoved ? null : existingNutritionImagePath;
 
       // Upload main image if new
-      if (mainImageFile) {
-        const formData = new FormData();
-        formData.append('file', { uri: mainImageFile.uri, name: 'main.jpg', type: 'image/jpeg' } as any);
-        const res = await api.post('/images/product-main', formData, { headers: { 'Content-Type': 'multipart/form-data' }});
-        finalMainImgUrl = res.data.url;
-        finalMainImgPath = res.data.path;
+      if (confirmedMainImageFile) {
+        const uploadRes = await uploadImage('/images/product-main', confirmedMainImageFile.uri, 'main.jpg');
+        finalMainImgUrl = uploadRes.url;
+        finalMainImgPath = uploadRes.path;
       }
 
-      // Upload nutrition image if new
-      if (nutritionImageFile) {
-        const formData = new FormData();
-        formData.append('file', { uri: nutritionImageFile.uri, name: 'nutr.jpg', type: 'image/jpeg' } as any);
-        const res = await api.post('/images/product-nutrition', formData, { headers: { 'Content-Type': 'multipart/form-data' }});
-        finalNutrImgUrl = res.data.url;
-        finalNutrImgPath = res.data.path;
+      // Upload nutrition image if new (Fixed endpoint to match backend @Post('nutrition'))
+      if (confirmedNutritionImageFile) {
+        const uploadRes = await uploadImage('/images/nutrition', confirmedNutritionImageFile.uri, 'nutrition.jpg');
+        finalNutrImgUrl = uploadRes.url;
+        finalNutrImgPath = uploadRes.path;
       }
 
-      // Upload additional images
-      const uploadedAdditionalImages = await Promise.all(additionalImages.map(async (img) => {
-        if (img.file) {
-          const formData = new FormData();
-          formData.append('file', { uri: img.file.uri, name: 'add.jpg', type: 'image/jpeg' } as any);
-          const res = await api.post('/images/product', formData, { headers: { 'Content-Type': 'multipart/form-data' }});
-          return { url: res.data.url, path: res.data.path };
+      // Upload additional images (Fixed endpoint to match backend @Post('product-additional'))
+      const uploadedAdditionalImages = await Promise.all(additionalImages.filter(img => !img.pendingFile).map(async (img) => {
+        if (img.confirmedFile) {
+          const uploadRes = await uploadImage('/images/product-additional', img.confirmedFile.uri, 'add.jpg');
+          return { url: uploadRes.url, path: uploadRes.path };
         }
         return { id: img.id, url: img.url, path: img.path };
       }));
+
+      // Strip ₹ or any other characters from price before sending
+      const cleanPrice = price ? parseFloat(price.replace(/[^0-9.]/g, '')) : undefined;
 
       const payload: any = {
         name,
@@ -198,7 +255,7 @@ export default function ProductForm() {
         saturatedFat: saturatedFat ? parseFloat(saturatedFat) : undefined,
         dietaryFiber: dietaryFiber ? parseFloat(dietaryFiber) : undefined,
         sodium: sodium ? parseFloat(sodium) : undefined,
-        price: price ? parseFloat(price) : undefined,
+        price: cleanPrice,
         mainImageUrl: finalMainImgUrl || undefined,
         mainImagePath: finalMainImgPath || undefined,
         nutritionImageUrl: finalNutrImgUrl || undefined,
@@ -209,14 +266,16 @@ export default function ProductForm() {
 
       if (isEditing) {
         await api.patch(`/products/${id}`, payload);
+        Alert.alert('Success', 'Product updated successfully.');
       } else {
         await api.post('/products', payload);
+        Alert.alert('Success', 'Product created successfully.');
       }
 
       router.back();
     } catch (error: any) {
-      console.error(error?.response?.data || error);
-      Alert.alert('Error', 'Failed to save product');
+      console.error(error);
+      Alert.alert('Upload Error', error.message || 'Failed to save product. Please try again.');
     } finally {
       setSaving(false);
     }
@@ -233,7 +292,6 @@ export default function ProductForm() {
     catBadgeActive: { backgroundColor: theme.primaryGlow, borderColor: theme.primary },
     catBadgeText: { color: theme.textSecondary, fontWeight: '600' as const },
     catBadgeTextActive: { color: theme.primary, fontWeight: '700' as const },
-    imagePicker: { width: 100, height: 100, borderRadius: RADIUS.md, backgroundColor: theme.surfaceGlass, justifyContent: 'center' as const, alignItems: 'center' as const, overflow: 'hidden' as const, borderWidth: 1, borderColor: theme.border, marginTop: 8 },
   };
 
   if (loading) return <SafeAreaView style={{ flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: theme.background }}><ActivityIndicator size="large" color={theme.primary} /></SafeAreaView>;
@@ -241,14 +299,34 @@ export default function ProductForm() {
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: theme.background }}>
     <StatusBar barStyle={isDark ? 'light-content' : 'dark-content'} backgroundColor={theme.background} />
-    <ScrollView style={s.container}>
-      <AnimatedPressable style={{ marginBottom: 16 }} onPress={() => router.back()}>
+    <KeyboardAvoidingView 
+      style={{ flex: 1 }} 
+      behavior={Platform.OS === 'ios' ? 'padding' : 'padding'}
+      keyboardVerticalOffset={Platform.OS === 'ios' ? 0 : 20}
+    >
+      <ScrollView style={s.container}>
+        <AnimatedPressable style={{ marginBottom: 16 }} onPress={() => router.back()}>
         <ArrowLeft size={24} color={theme.textPrimary} />
       </AnimatedPressable>
 
       <Text style={s.title}>{isEditing ? 'Edit Product' : 'New Product'}</Text>
 
-      {/* Basic Info */}
+      {/* Main Image Uploader */}
+      <ImageUploaderUI
+        title="Main Image (16:9)"
+        aspect={[16, 9]}
+        pendingFile={pendingMainImageFile}
+        confirmedFile={confirmedMainImageFile}
+        existingUrl={existingMainImageUrl}
+        isExistingRemoved={isMainRemoved}
+        onPick={() => pickImage('main')}
+        onConfirm={() => { setConfirmedMainImageFile(pendingMainImageFile); setPendingMainImageFile(null); }}
+        onCancel={() => setPendingMainImageFile(null)}
+        onRemoveConfirmed={() => Alert.alert('Remove', 'Are you sure?', [{text: 'Cancel', style: 'cancel'}, {text: 'Remove', style: 'destructive', onPress: () => setConfirmedMainImageFile(null)}])}
+        onRemoveExisting={() => Alert.alert('Remove', 'Are you sure?', [{text: 'Cancel', style: 'cancel'}, {text: 'Remove', style: 'destructive', onPress: () => setIsMainRemoved(true)}])}
+        theme={theme}
+      />
+
       <View style={{ marginBottom: 16 }}>
         <Text style={s.label}>Product Name *</Text>
         <TextInput style={s.input} value={name} onChangeText={setName} placeholderTextColor={theme.textTertiary} />
@@ -260,8 +338,11 @@ export default function ProductForm() {
           <TextInput style={s.input} value={brand} onChangeText={setBrand} placeholderTextColor={theme.textTertiary} />
         </View>
         <View style={{ flex: 1, marginLeft: 8, marginBottom: 16 }}>
-          <Text style={s.label}>Price</Text>
-          <TextInput style={s.input} value={price} onChangeText={setPrice} keyboardType="numeric" placeholderTextColor={theme.textTertiary} />
+          <Text style={s.label}>Price (INR)</Text>
+          <TextInput style={s.input} value={price} onChangeText={(val) => {
+            const num = val.replace(/[^0-9.]/g, '');
+            setPrice(num ? `₹ ${num}` : '');
+          }} keyboardType="numeric" placeholder="₹ 0.00" placeholderTextColor={theme.textTertiary} />
         </View>
       </View>
 
@@ -291,8 +372,24 @@ export default function ProductForm() {
         <TextInput style={[s.input, { height: 80, textAlignVertical: 'top' }]} value={ingredients} onChangeText={setIngredients} multiline placeholderTextColor={theme.textTertiary} />
       </View>
 
-      {/* Nutrition Facts */}
       <Text style={s.sectionTitle}>Nutrition Facts (per 100g/serving)</Text>
+      
+      {/* Nutrition Image Uploader */}
+      <ImageUploaderUI
+        title="Nutrition Label Image (3:4)"
+        aspect={[3, 4]}
+        pendingFile={pendingNutritionImageFile}
+        confirmedFile={confirmedNutritionImageFile}
+        existingUrl={existingNutritionImageUrl}
+        isExistingRemoved={isNutritionRemoved}
+        onPick={() => pickImage('nutrition')}
+        onConfirm={() => { setConfirmedNutritionImageFile(pendingNutritionImageFile); setPendingNutritionImageFile(null); }}
+        onCancel={() => setPendingNutritionImageFile(null)}
+        onRemoveConfirmed={() => Alert.alert('Remove', 'Are you sure?', [{text: 'Cancel', style: 'cancel'}, {text: 'Remove', style: 'destructive', onPress: () => setConfirmedNutritionImageFile(null)}])}
+        onRemoveExisting={() => Alert.alert('Remove', 'Are you sure?', [{text: 'Cancel', style: 'cancel'}, {text: 'Remove', style: 'destructive', onPress: () => setIsNutritionRemoved(true)}])}
+        theme={theme}
+      />
+
       <View style={{ flexDirection: 'row' }}>
         <View style={{ flex: 1, marginRight: 4, marginBottom: 12 }}><Text style={s.label}>Calories</Text><TextInput style={s.input} value={calories} onChangeText={setCalories} keyboardType="numeric" placeholderTextColor={theme.textTertiary} /></View>
         <View style={{ flex: 1, marginHorizontal: 4, marginBottom: 12 }}><Text style={s.label}>Protein (g)</Text><TextInput style={s.input} value={protein} onChangeText={setProtein} keyboardType="numeric" placeholderTextColor={theme.textTertiary} /></View>
@@ -300,8 +397,8 @@ export default function ProductForm() {
         <View style={{ flex: 1, marginLeft: 4, marginBottom: 12 }}><Text style={s.label}>Fat (g)</Text><TextInput style={s.input} value={fat} onChangeText={setFat} keyboardType="numeric" placeholderTextColor={theme.textTertiary} /></View>
       </View>
       <View style={{ flexDirection: 'row' }}>
-        <View style={{ flex: 1, marginRight: 4, marginBottom: 12 }}><Text style={s.label}>Total Sugar(g)</Text><TextInput style={s.input} value={totalSugar} onChangeText={setTotalSugar} keyboardType="numeric" placeholderTextColor={theme.textTertiary} /></View>
-        <View style={{ flex: 1, marginHorizontal: 4, marginBottom: 12 }}><Text style={s.label}>Added Sugar(g)</Text><TextInput style={s.input} value={addedSugar} onChangeText={setAddedSugar} keyboardType="numeric" placeholderTextColor={theme.textTertiary} /></View>
+        <View style={{ flex: 1, marginRight: 4, marginBottom: 12 }}><Text style={s.label}>Total Sugar</Text><TextInput style={s.input} value={totalSugar} onChangeText={setTotalSugar} keyboardType="numeric" placeholderTextColor={theme.textTertiary} /></View>
+        <View style={{ flex: 1, marginHorizontal: 4, marginBottom: 12 }}><Text style={s.label}>Added Sugar</Text><TextInput style={s.input} value={addedSugar} onChangeText={setAddedSugar} keyboardType="numeric" placeholderTextColor={theme.textTertiary} /></View>
         <View style={{ flex: 1, marginHorizontal: 4, marginBottom: 12 }}><Text style={s.label}>Sat. Fat(g)</Text><TextInput style={s.input} value={saturatedFat} onChangeText={setSaturatedFat} keyboardType="numeric" placeholderTextColor={theme.textTertiary} /></View>
         <View style={{ flex: 1, marginLeft: 4, marginBottom: 12 }}><Text style={s.label}>Fiber (g)</Text><TextInput style={s.input} value={dietaryFiber} onChangeText={setDietaryFiber} keyboardType="numeric" placeholderTextColor={theme.textTertiary} /></View>
       </View>
@@ -343,49 +440,54 @@ export default function ProductForm() {
       ))}
       {links.length === 0 && <Text style={s.hint}>No links added yet.</Text>}
 
-      {/* Images Section */}
-      <Text style={[s.sectionTitle, { marginTop: 16 }]}>Images</Text>
-      <View style={{ flexDirection: 'row', justifyContent: 'space-around', marginBottom: 24, marginTop: 8 }}>
-        <View style={{ alignItems: 'center' }}>
-          <Text style={s.label}>Main Image</Text>
-          <AnimatedPressable style={s.imagePicker} onPress={() => pickImage('main')}>
-            {mainImageUri ? (
-              <Image source={{ uri: mainImageUri }} style={{ width: '100%', height: '100%' }} />
-            ) : (
-              <View style={{ alignItems: 'center' }}><Camera size={24} color={theme.textSecondary} /></View>
-            )}
-          </AnimatedPressable>
-        </View>
-        <View style={{ alignItems: 'center' }}>
-          <Text style={s.label}>Nutrition Label</Text>
-          <AnimatedPressable style={s.imagePicker} onPress={() => pickImage('nutrition')}>
-            {nutritionImageUri ? (
-              <Image source={{ uri: nutritionImageUri }} style={{ width: '100%', height: '100%' }} />
-            ) : (
-              <View style={{ alignItems: 'center' }}><Camera size={24} color={theme.textSecondary} /></View>
-            )}
-          </AnimatedPressable>
-        </View>
+      {/* Additional Images Section */}
+      <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8, marginTop: 16 }}>
+        <Text style={s.sectionTitle}>Additional Images (16:9)</Text>
+        <TouchableOpacity onPress={() => pickImage('additional')} style={{ backgroundColor: theme.primaryGlow, padding: 8, borderRadius: 20 }}>
+          <Plus size={20} color={theme.primary} />
+        </TouchableOpacity>
       </View>
+      
+      {additionalImages.map((img, i) => (
+        <View key={i} style={{ marginBottom: 16 }}>
+          <ImageUploaderUI
+            title={`Additional Image ${i + 1}`}
+            aspect={[16, 9]}
+            pendingFile={img.pendingFile}
+            confirmedFile={img.confirmedFile}
+            existingUrl={img.url}
+            isExistingRemoved={false}
+            onPick={() => {}} // Disabled picking again for this slot
+            onConfirm={() => {
+              const newImgs = [...additionalImages];
+              newImgs[i].confirmedFile = newImgs[i].pendingFile;
+              newImgs[i].pendingFile = null;
+              setAdditionalImages(newImgs);
+            }}
+            onCancel={() => {
+              setAdditionalImages(additionalImages.filter((_, idx) => idx !== i));
+            }}
+            onRemoveConfirmed={() => {
+              Alert.alert('Remove', 'Are you sure?', [
+                { text: 'Cancel', style: 'cancel' },
+                { text: 'Remove', style: 'destructive', onPress: () => setAdditionalImages(additionalImages.filter((_, idx) => idx !== i)) }
+              ]);
+            }}
+            onRemoveExisting={() => {
+              Alert.alert('Remove', 'Are you sure?', [
+                { text: 'Cancel', style: 'cancel' },
+                { text: 'Remove', style: 'destructive', onPress: () => setAdditionalImages(additionalImages.filter((_, idx) => idx !== i)) }
+              ]);
+            }}
+            theme={theme}
+          />
+        </View>
+      ))}
 
-      <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
-        <Text style={s.label}>Additional Images</Text>
-        <TouchableOpacity onPress={() => pickImage('additional')}><Plus size={20} color={theme.primary} /></TouchableOpacity>
-      </View>
-      <ScrollView horizontal style={{ marginBottom: 16 }}>
-        {additionalImages.map((img, i) => (
-          <View key={i} style={{ marginRight: 12, position: 'relative' }}>
-            <Image source={{ uri: img.url }} style={{ width: 80, height: 80, borderRadius: RADIUS.sm, backgroundColor: theme.surfaceElevated }} />
-            <TouchableOpacity style={{ position: 'absolute', top: 4, right: 4, backgroundColor: 'rgba(239,68,68,0.9)', borderRadius: 12, padding: 4 }} onPress={() => removeAdditionalImage(i)}>
-              <Trash2 size={16} color="white" />
-            </TouchableOpacity>
-          </View>
-        ))}
-        {additionalImages.length === 0 && <Text style={s.hint}>No additional images.</Text>}
-      </ScrollView>
+      {additionalImages.length === 0 && <Text style={s.hint}>No additional images.</Text>}
 
       <AnimatedPressable
-        style={{ backgroundColor: theme.primary, flexDirection: 'row', padding: 16, borderRadius: RADIUS.lg, justifyContent: 'center', alignItems: 'center', marginTop: 16, shadowColor: theme.primary, shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.4, shadowRadius: 12, elevation: 6 }}
+        style={{ backgroundColor: saving ? theme.textTertiary : theme.primary, flexDirection: 'row', padding: 16, borderRadius: RADIUS.lg, justifyContent: 'center', alignItems: 'center', marginTop: 16, shadowColor: theme.primary, shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.4, shadowRadius: 12, elevation: 6 }}
         onPress={handleSave}
         disabled={saving}
       >
@@ -398,8 +500,7 @@ export default function ProductForm() {
       </AnimatedPressable>
       <View style={{ height: 60 }} />
     </ScrollView>
+    </KeyboardAvoidingView>
     </SafeAreaView>
   );
 }
-
-// Styles now inline via `s` object built from theme inside the component

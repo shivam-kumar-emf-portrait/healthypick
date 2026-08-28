@@ -19,6 +19,11 @@ export class ProductsController {
     return this.productsService.findAll(q, sortBy, order, categoryId);
   }
 
+  @Get('search')
+  search(@Query('q') q: string) {
+    return this.productsService.search(q || '');
+  }
+
   @Get(':id')
   findOne(@Param('id') id: string) {
     return this.productsService.findOne(id);

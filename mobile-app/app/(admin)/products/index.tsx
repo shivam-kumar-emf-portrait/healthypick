@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { View, Text, FlatList, Image, TextInput, SafeAreaView, StatusBar } from 'react-native';
+import { View, Text, FlatList, Image, TextInput, SafeAreaView, StatusBar, Alert } from 'react-native';
 import { useRouter } from 'expo-router';
 import { Plus, Edit2, Trash2, Search } from 'lucide-react-native';
 import { api } from '../../../lib/api';
@@ -28,13 +28,19 @@ export default function ProductsList() {
     }
   };
 
-  const handleDelete = async (id: string) => {
-    try {
-      await api.delete(`/products/${id}`);
-      fetchProducts();
-    } catch (error) {
-      console.error(error);
-    }
+  const handleDelete = (id: string) => {
+    Alert.alert('Delete Product', 'Are you sure you want to delete this product?', [
+      { text: 'Cancel', style: 'cancel' },
+      { text: 'Delete', style: 'destructive', onPress: async () => {
+        try {
+          await api.delete(`/products/${id}`);
+          fetchProducts();
+          Alert.alert('Success', 'Product deleted successfully.');
+        } catch (error) {
+          console.error(error);
+        }
+      }}
+    ]);
   };
 
   const filteredProducts = products.filter(p =>

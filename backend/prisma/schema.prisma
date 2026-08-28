@@ -15,6 +15,11 @@ enum Role {
   ADMIN
 }
 
+enum DestinationType {
+  PRODUCT
+  CATEGORY
+}
+
 model User {
   id          String   @id @default(uuid())
   clerkUserId String?  @unique
@@ -125,4 +130,18 @@ model Favorite {
   product   Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
 
   @@unique([userId, productId])
+}
+
+model Advertisement {
+  id              String          @id @default(uuid())
+  title           String
+  subtitle        String?
+  imageUrl        String
+  imagePath       String?
+  order           Int             @default(0)
+  isActive        Boolean         @default(true)
+  destinationType DestinationType
+  destinationId   String?
+  createdAt       DateTime        @default(now())
+  updatedAt       DateTime        @updatedAt
 }

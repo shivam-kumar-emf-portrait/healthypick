@@ -1,8 +1,10 @@
 import { useState, useEffect, useCallback } from 'react';
-import { View, Text, StyleSheet, FlatList, Image, SafeAreaView, TextInput, LayoutAnimation, UIManager, Platform, ScrollView, StatusBar } from 'react-native';
+import { View, Text, StyleSheet, FlatList, Image, TextInput, LayoutAnimation, UIManager, Platform, ScrollView, StatusBar, TouchableOpacity } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { LinearGradient } from 'expo-linear-gradient';
 import { api } from '../../lib/api';
 import { useRouter } from 'expo-router';
-import { Search, SlidersHorizontal, X, ArrowUp, ArrowDown, Mic, Leaf } from 'lucide-react-native';
+import { Search, SlidersHorizontal, X, ArrowUp, ArrowDown, Leaf, Box, Tag, Layers } from 'lucide-react-native';
 import { FavoriteButton } from '../../components/FavoriteButton';
 import { RADIUS } from '../../constants/theme';
 import { Skeleton } from '../../components/Skeleton';
@@ -15,9 +17,17 @@ if (Platform.OS === 'android' && UIManager.setLayoutAnimationEnabledExperimental
 
 export default function HomeScreen() {
   const { theme, isDark } = useTheme();
-  const [products, setProducts] = useState([]);
-  const [categories, setCategories] = useState([]);
+  const insets = useSafeAreaInsets();
+  
+  // Data State
+  const [products, setProducts] = useState<any[]>([]);
+  const [categories, setCategories] = useState<any[]>([]);
+  const [advertisements, setAdvertisements] = useState<any[]>([]);
+  const [searchResults, setSearchResults] = useState<any[]>([]);
+  
+  // Loading State
   const [loading, setLoading] = useState(true);
+  const [searching, setSearching] = useState(false);
   
   // Search & Sort State
   const [searchQuery, setSearchQuery] = useState('');
@@ -30,24 +40,39 @@ export default function HomeScreen() {
 
   // Debounce search query
   useEffect(() => {
-    const timer = setTimeout(() => setDebouncedQuery(searchQuery), 500);
+    const timer = setTimeout(() => setDebouncedQuery(searchQuery), 300);
     return () => clearTimeout(timer);
   }, [searchQuery]);
 
-  // Fetch products
+  // Initial Data Load (Categories, Advertisements, initial Products)
   useEffect(() => {
-    fetchProducts();
+    const loadInitialData = async () => {
+      // Fetch Categories independently
+      api.get('/categories')
+        .then(res => setCategories(res.data))
+        .catch(e => console.error("Error loading categories", e));
+        
+      // Fetch Advertisements independently
+      api.get('/advertisements')
+        .then(res => setAdvertisements(res.data))
+        .catch(e => console.error("Error loading advertisements", e));
+    };
+    loadInitialData();
+  }, []);
+
+  // Fetch Normal Feed OR Search Results
+  useEffect(() => {
+    if (debouncedQuery.trim() === '') {
+      fetchProductsFeed();
+    } else {
+      fetchSearchResults();
+    }
   }, [debouncedQuery, sortBy, sortOrder]);
 
-  const fetchProducts = async () => {
+  const fetchProductsFeed = async () => {
     setLoading(true);
     try {
-      // Fetch categories on first load
-      if (categories.length === 0) {
-        api.get('/categories').then(res => setCategories(res.data)).catch(console.error);
-      }
       const params = new URLSearchParams();
-      if (debouncedQuery) params.append('q', debouncedQuery);
       if (sortBy) params.append('sortBy', sortBy);
       if (sortOrder) params.append('order', sortOrder);
 
@@ -57,6 +82,18 @@ export default function HomeScreen() {
       console.error(error);
     } finally {
       setLoading(false);
+    }
+  };
+
+  const fetchSearchResults = async () => {
+    setSearching(true);
+    try {
+      const res = await api.get(`/products/search?q=${encodeURIComponent(debouncedQuery)}`);
+      setSearchResults(res.data);
+    } catch (error) {
+      console.error(error);
+    } finally {
+      setSearching(false);
     }
   };
 
@@ -74,6 +111,26 @@ export default function HomeScreen() {
     LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
     setSortOrder(order);
   };
+  
+  const handleSearchResultTap = (item: any) => {
+    if (item.type === 'PRODUCT') {
+      router.push(`/product/${item.id}`);
+    } else if (item.type === 'CATEGORY') {
+      router.push(`/category/${item.id}`);
+    } else if (item.type === 'BRAND') {
+      // Navigate to normal search with brand filter (or just rely on the search bar)
+      // For now, keep it in search mode, perhaps navigating to a generic products list if we had one
+      setSearchQuery(item.title);
+    }
+  };
+  
+  const handleAdvertisementTap = (adv: any) => {
+    if (adv.destinationType === 'PRODUCT' && adv.destinationId) {
+      router.push(`/product/${adv.destinationId}`);
+    } else if (adv.destinationType === 'CATEGORY' && adv.destinationId) {
+      router.push(`/category/${adv.destinationId}`);
+    }
+  };
 
   const renderProduct = ({ item }: { item: any }) => (
     <AnimatedPressable 
@@ -85,28 +142,62 @@ export default function HomeScreen() {
         style={styles(theme).productImage} 
       />
       <View style={styles(theme).productInfo}>
-        <Text style={styles(theme).productBrand}>{item.brand}</Text>
-        <Text style={styles(theme).productName} numberOfLines={2}>{item.name}</Text>
-        {item.description ? (
-          <Text style={styles(theme).productDescription} numberOfLines={2}>{item.description}</Text>
-        ) : null}
-        <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-          <Text style={styles(theme).productPrice}>
-            {item.price ? `$${Number(item.price).toFixed(2)}` : 'Price Unavailable'}
-          </Text>
+        <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start' }}>
+          <View style={{ flex: 1, paddingRight: 8 }}>
+            <Text style={styles(theme).productBrand}>{item.brand}</Text>
+            <Text style={styles(theme).productName} numberOfLines={2}>{item.name}</Text>
+            {item.description ? (
+              <Text style={styles(theme).productDescription} numberOfLines={2}>{item.description}</Text>
+            ) : null}
+          </View>
           <FavoriteButton productId={item.id} />
         </View>
+        <Text style={styles(theme).productPrice}>
+          {item.price ? `₹${Number(item.price).toFixed(2)}` : 'Price Unavailable'}
+        </Text>
       </View>
     </AnimatedPressable>
   );
 
+  const renderSearchResult = ({ item }: { item: any }) => (
+    <TouchableOpacity 
+      style={styles(theme).searchResultCard}
+      onPress={() => handleSearchResultTap(item)}
+      activeOpacity={0.7}
+    >
+      {item.imageUrl ? (
+        <Image source={{ uri: item.imageUrl }} style={styles(theme).searchResultImage} />
+      ) : (
+        <View style={[styles(theme).searchResultImage, { justifyContent: 'center', alignItems: 'center' }]}>
+          {item.type === 'BRAND' ? <Tag color={theme.textTertiary} size={24} /> : <Box color={theme.textTertiary} size={24} />}
+        </View>
+      )}
+      
+      <View style={styles(theme).searchResultInfo}>
+        <Text style={styles(theme).searchResultTitle} numberOfLines={1}>{item.title}</Text>
+        <Text style={styles(theme).searchResultSubtitle} numberOfLines={1}>{item.subtitle}</Text>
+      </View>
+      
+      <View style={[styles(theme).searchResultBadge, 
+        item.type === 'PRODUCT' ? { backgroundColor: 'rgba(59, 130, 246, 0.1)' } :
+        item.type === 'BRAND' ? { backgroundColor: 'rgba(139, 92, 246, 0.1)' } :
+        { backgroundColor: 'rgba(16, 185, 129, 0.1)' }
+      ]}>
+        <Text style={[styles(theme).searchResultBadgeText,
+          item.type === 'PRODUCT' ? { color: '#3b82f6' } :
+          item.type === 'BRAND' ? { color: '#8b5cf6' } :
+          { color: '#10b981' }
+        ]}>{item.type}</Text>
+      </View>
+    </TouchableOpacity>
+  );
+
   const renderProductSkeleton = () => (
     <View style={styles(theme).productCard}>
-      <Skeleton width={100} height={100} borderRadius={RADIUS.md} />
+      <Skeleton width="100%" height={200} />
       <View style={[styles(theme).productInfo, { gap: 8 }]}>
         <Skeleton width="40%" height={12} />
         <Skeleton width="80%" height={16} />
-        <Skeleton width="90%" height={12} />
         <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginTop: 8 }}>
           <Skeleton width="30%" height={20} />
           <Skeleton width={24} height={24} borderRadius={12} />
@@ -116,10 +207,13 @@ export default function HomeScreen() {
   );
 
   const s = styles(theme);
+  const isSearchMode = searchQuery.trim() !== '';
 
   return (
-    <SafeAreaView style={s.container}>
+    <View style={[s.container, { paddingTop: insets.top }]}>
       <StatusBar barStyle={isDark ? 'light-content' : 'dark-content'} backgroundColor={theme.background} />
+      
+      {/* Header */}
       <View style={s.header}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
           <View style={{ width: 34, height: 34, borderRadius: 10, backgroundColor: theme.primaryGlow, borderWidth: 1, borderColor: theme.borderAccent, justifyContent: 'center', alignItems: 'center' }}>
@@ -129,23 +223,21 @@ export default function HomeScreen() {
         </View>
       </View>
 
+      {/* Search Bar */}
       <View style={s.searchContainer}>
         <View style={s.searchBar}>
           <Search size={18} color={theme.textSecondary} />
           <TextInput 
             style={s.searchInput}
-            placeholder="Search products..."
+            placeholder="Search for products, brands, or categories..."
             placeholderTextColor={theme.textTertiary}
             value={searchQuery}
             onChangeText={setSearchQuery}
+            returnKeyType="search"
           />
-          {searchQuery.length > 0 ? (
+          {searchQuery.length > 0 && (
             <AnimatedPressable onPress={() => setSearchQuery('')}>
               <X size={18} color={theme.textSecondary} />
-            </AnimatedPressable>
-          ) : (
-            <AnimatedPressable>
-              <Mic size={18} color={theme.textSecondary} />
             </AnimatedPressable>
           )}
         </View>
@@ -154,6 +246,7 @@ export default function HomeScreen() {
         </AnimatedPressable>
       </View>
 
+      {/* Filters Panel */}
       {showFilters && (
         <View style={s.filtersPanel}>
           <Text style={s.filterSectionTitle}>Sort By</Text>
@@ -191,13 +284,34 @@ export default function HomeScreen() {
         </View>
       )}
 
-      {loading ? (
-        <View style={s.productList}>
-          {renderProductSkeleton()}
-          {renderProductSkeleton()}
-          {renderProductSkeleton()}
-        </View>
+      {/* Main Content Area */}
+      {isSearchMode ? (
+        /* SEARCH MODE */
+        searching ? (
+          <View style={{ flex: 1, padding: 16 }}>
+            <Skeleton width="100%" height={70} borderRadius={RADIUS.md} style={{ marginBottom: 12 }} />
+            <Skeleton width="100%" height={70} borderRadius={RADIUS.md} style={{ marginBottom: 12 }} />
+            <Skeleton width="100%" height={70} borderRadius={RADIUS.md} style={{ marginBottom: 12 }} />
+          </View>
+        ) : searchResults.length > 0 ? (
+          <FlatList
+            data={searchResults}
+            keyExtractor={(item) => item.id}
+            renderItem={renderSearchResult}
+            contentContainerStyle={{ padding: 16, paddingBottom: 100 }}
+            showsVerticalScrollIndicator={false}
+          />
+        ) : (
+          <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center', padding: 32 }}>
+            <Search size={48} color={theme.border} style={{ marginBottom: 16 }} />
+            <Text style={{ fontSize: 16, fontWeight: '600', color: theme.textSecondary }}>No results found</Text>
+            <Text style={{ fontSize: 14, color: theme.textTertiary, textAlign: 'center', marginTop: 8 }}>
+              Try searching for a different product, brand, or category.
+            </Text>
+          </View>
+        )
       ) : (
+        /* NORMAL HOME MODE */
         <FlatList
           data={products}
           keyExtractor={(item) => item.id}
@@ -209,74 +323,90 @@ export default function HomeScreen() {
               {/* Categories Section */}
               <View style={s.sectionHeader}>
                 <Text style={s.sectionTitle}>Categories</Text>
-                <AnimatedPressable onPress={() => router.push('/categories')}>
+                <AnimatedPressable onPress={() => router.navigate('/(tabs)/categories')}>
                   <Text style={s.viewAllText}>View All →</Text>
                 </AnimatedPressable>
               </View>
-              <ScrollView horizontal showsHorizontalScrollIndicator={false} style={s.categoriesScroll}>
-                {categories.length > 0 ? categories.map((cat: any) => (
-                  <AnimatedPressable key={cat.id} style={s.categoryItem} onPress={() => router.push('/categories')}>
-                    <View style={s.categoryCircle}>
-                      {cat.imageUrl ? (
-                        <Image source={{ uri: cat.imageUrl }} style={s.categoryImage} />
-                      ) : (
-                        <View style={s.categoryPlaceholder} />
-                      )}
-                    </View>
-                    <Text style={s.categoryName} numberOfLines={1}>{cat.name}</Text>
-                  </AnimatedPressable>
-                )) : [1,2,3,4,5].map((_, i) => (
-                  <View key={i} style={s.categoryItem}>
-                    <Skeleton width={68} height={68} borderRadius={34} style={{ marginBottom: 8 }} />
-                    <Skeleton width={50} height={10} />
-                  </View>
-                ))}
-              </ScrollView>
-
-              {/* Featured Products Banner */}
-              <ScrollView horizontal showsHorizontalScrollIndicator={false} style={s.promoScroll}>
-                {products.slice(0, 5).map((product: any, index) => (
-                  <AnimatedPressable 
-                    key={index}
-                    style={s.promoBanner}
-                    onPress={() => router.push(`/product/${product.id}`)}
-                  >
-                    <View style={s.promoTextContainer}>
-                      <Text style={s.promoLabel}>FEATURED</Text>
-                      <Text style={s.promoTitle} numberOfLines={1}>{product.name}</Text>
-                      <Text style={s.promoSubtitle} numberOfLines={2}>
-                        {product.description || 'High protein & healthy'}
-                      </Text>
-                    </View>
-                    <Image 
-                      source={{ uri: product.mainImageUrl || product.images?.[0]?.url || 'https://via.placeholder.com/150' }} 
-                      style={s.promoImage} 
+              <View style={s.categoriesScroll}>
+                {categories.length > 0 ? categories.slice(0, 4).map((cat: any) => (
+                  <AnimatedPressable key={cat.id} style={s.categoryHomeCard} onPress={() => router.push(`/category/${cat.id}`)}>
+                    {cat.imageUrl ? (
+                      <Image source={{ uri: cat.imageUrl }} style={StyleSheet.absoluteFill} resizeMode="cover" />
+                    ) : (
+                      <View style={[StyleSheet.absoluteFill, { backgroundColor: theme.surfaceGlass }]} />
+                    )}
+                    <LinearGradient
+                      colors={['rgba(0,0,0,0.85)', 'rgba(0,0,0,0.1)', 'rgba(0,0,0,0.1)', 'rgba(0,0,0,0.85)']}
+                      start={{ x: 0, y: 0 }}
+                      end={{ x: 1, y: 0 }}
+                      locations={[0, 0.4, 0.6, 1]}
+                      style={StyleSheet.absoluteFill}
                     />
-                  </AnimatedPressable>
-                ))}
-                {products.length === 0 && (
-                  <AnimatedPressable style={s.promoBanner}>
-                    <View style={s.promoTextContainer}>
-                      <Text style={s.promoLabel}>FEATURED</Text>
-                      <Text style={s.promoTitle}>Healthy Picks</Text>
-                      <Text style={s.promoSubtitle}>Discover our top rated products</Text>
+                    <View style={s.categoryHomeContent}>
+                      <View style={{ flex: 1, paddingRight: 16 }}>
+                        <Text style={s.categoryHomeName} numberOfLines={1}>{cat.name}</Text>
+                        <Text style={s.categoryHomeDesc} numberOfLines={1}>{cat.description || 'Discover fresh products'}</Text>
+                      </View>
+                      <View style={s.categoryHomeArrow}>
+                        <ArrowUp size={16} color="#000" style={{ transform: [{ rotate: '90deg' }] }} />
+                      </View>
                     </View>
-                    <View style={s.promoImagePlaceholder} />
                   </AnimatedPressable>
-                )}
-              </ScrollView>
+                )) : [1,2,3,4].map((_, i) => (
+                  <Skeleton key={i} width="100%" height={100} borderRadius={RADIUS.xl} style={{ marginBottom: 12 }} />
+                ))}
+              </View>
+
+              {/* Dynamic Advertisements Banner */}
+              {advertisements.length > 0 && (
+                <ScrollView horizontal showsHorizontalScrollIndicator={false} style={s.promoScroll} decelerationRate="fast" snapToInterval={314} snapToAlignment="start">
+                  {advertisements.map((adv: any, index) => (
+                    <AnimatedPressable 
+                      key={adv.id}
+                      style={s.promoBanner}
+                      onPress={() => handleAdvertisementTap(adv)}
+                    >
+                      {adv.imageUrl ? (
+                        <Image source={{ uri: adv.imageUrl }} style={StyleSheet.absoluteFill} resizeMode="cover" />
+                      ) : (
+                        <View style={[StyleSheet.absoluteFill, { backgroundColor: theme.primary }]} />
+                      )}
+                      <LinearGradient
+                        colors={['rgba(0,0,0,0.7)', 'transparent', 'rgba(0,0,0,0.9)']}
+                        style={StyleSheet.absoluteFill}
+                      />
+                      <View style={s.promoTextContainer}>
+                        <View style={s.promoBadge}>
+                          <Text style={s.promoLabel}>FEATURED</Text>
+                        </View>
+                        <View style={{ marginTop: 'auto' }}>
+                          <Text style={s.promoTitle} numberOfLines={2}>{adv.title}</Text>
+                          {adv.subtitle ? (
+                            <Text style={s.promoSubtitle} numberOfLines={2}>{adv.subtitle}</Text>
+                          ) : null}
+                        </View>
+                      </View>
+                    </AnimatedPressable>
+                  ))}
+                </ScrollView>
+              )}
 
               <View style={[s.sectionHeader, { marginTop: 24, marginBottom: 16 }]}>
-                <Text style={s.sectionTitle}>
-                  {debouncedQuery ? `Results (${products.length})` : 'All Products'}
-                </Text>
-                {!debouncedQuery && <AnimatedPressable><Text style={s.viewAllText}>View All →</Text></AnimatedPressable>}
+                <Text style={s.sectionTitle}>All Products</Text>
               </View>
             </View>
           }
+          ListEmptyComponent={
+            loading ? (
+              <View>
+                {renderProductSkeleton()}
+                {renderProductSkeleton()}
+              </View>
+            ) : null
+          }
         />
       )}
-    </SafeAreaView>
+    </View>
   );
 }
 
@@ -411,126 +541,121 @@ const styles = (theme: any) => StyleSheet.create({
     fontWeight: '700',
   },
   categoriesScroll: {
-    marginBottom: 20,
+    marginBottom: 24,
   },
-  categoryItem: {
-    alignItems: 'center',
-    marginRight: 18,
-    width: 68,
-  },
-  categoryCircle: {
-    width: 68,
-    height: 68,
-    borderRadius: 34,
-    backgroundColor: theme.surfaceElevated,
-    justifyContent: 'center',
-    alignItems: 'center',
-    marginBottom: 8,
-    overflow: 'hidden',
-    borderWidth: 2,
-    borderColor: theme.border,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.2,
-    shadowRadius: 6,
-    elevation: 3,
-  },
-  categoryImage: {
-    width: '100%',
-    height: '100%',
-    resizeMode: 'cover',
-  },
-  categoryPlaceholder: {
-    width: '100%',
-    height: '100%',
-    backgroundColor: theme.surfaceGlass,
-  },
-  categoryName: {
-    fontSize: 11,
-    color: theme.textSecondary,
-    textAlign: 'center',
-    fontWeight: '600',
-  },
-  promoScroll: {
-    paddingRight: 16,
-    marginBottom: 4,
-  },
-  promoBanner: {
-    backgroundColor: theme.primary,
+  categoryHomeCard: {
+    height: 100,
     borderRadius: RADIUS.xl,
-    padding: 20,
+    overflow: 'hidden',
+    marginBottom: 12,
+    justifyContent: 'center',
+    backgroundColor: theme.surfaceElevated,
+  },
+  categoryHomeContent: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    width: 290,
+    paddingHorizontal: 20,
+    paddingVertical: 16,
+  },
+  categoryHomeName: {
+    fontSize: 22,
+    fontWeight: '800',
+    color: '#ffffff',
+    letterSpacing: -0.5,
+    marginBottom: 4,
+  },
+  categoryHomeDesc: {
+    fontSize: 12,
+    color: 'rgba(255,255,255,0.85)',
+    fontWeight: '500',
+  },
+  categoryHomeArrow: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    backgroundColor: '#ffffff',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  promoScroll: {
+    marginBottom: 4,
+    marginHorizontal: -16,
+    paddingHorizontal: 16,
+  },
+  promoBanner: {
+    backgroundColor: theme.surfaceElevated,
+    borderRadius: RADIUS.xl,
+    overflow: 'hidden',
+    width: 300,
+    height: 180,
     marginRight: 14,
-    shadowColor: theme.primary,
+    shadowColor: '#000',
     shadowOffset: { width: 0, height: 6 },
-    shadowOpacity: 0.4,
+    shadowOpacity: 0.3,
     shadowRadius: 16,
     elevation: 8,
   },
   promoTextContainer: {
     flex: 1,
-    marginRight: 12,
+    padding: 20,
+    justifyContent: 'space-between',
+  },
+  promoBadge: {
+    backgroundColor: 'rgba(0,0,0,0.5)',
+    alignSelf: 'flex-start',
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.2)',
   },
   promoLabel: {
-    color: 'rgba(255,255,255,0.7)',
+    color: '#ffffff',
     fontSize: 10,
     fontWeight: '800',
     letterSpacing: 1.5,
-    marginBottom: 4,
   },
   promoTitle: {
     color: '#ffffff',
-    fontSize: 18,
+    fontSize: 22,
     fontWeight: '800',
-    marginBottom: 4,
-    letterSpacing: -0.3,
+    marginBottom: 6,
+    letterSpacing: -0.5,
+    textShadowColor: 'rgba(0,0,0,0.5)',
+    textShadowOffset: { width: 0, height: 2 },
+    textShadowRadius: 4,
   },
   promoSubtitle: {
-    color: 'rgba(255,255,255,0.85)',
-    fontSize: 12,
-    lineHeight: 17,
-  },
-  promoImage: {
-    width: 75,
-    height: 75,
-    borderRadius: RADIUS.md,
-    backgroundColor: 'rgba(255,255,255,0.15)',
-  },
-  promoImagePlaceholder: {
-    width: 75,
-    height: 75,
-    backgroundColor: 'rgba(255,255,255,0.2)',
-    borderRadius: RADIUS.md,
+    color: 'rgba(255,255,255,0.9)',
+    fontSize: 13,
+    fontWeight: '500',
+    lineHeight: 18,
+    textShadowColor: 'rgba(0,0,0,0.5)',
+    textShadowOffset: { width: 0, height: 1 },
+    textShadowRadius: 2,
   },
   productCard: {
     backgroundColor: theme.surface,
-    borderRadius: RADIUS.lg,
-    marginBottom: 14,
-    flexDirection: 'row',
-    padding: 12,
+    borderRadius: RADIUS.xl,
+    marginBottom: 20,
+    overflow: 'hidden',
     borderWidth: 1,
     borderColor: theme.border,
     shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: theme.isDark ? 0.3 : 0.06,
-    shadowRadius: 10,
-    elevation: 3,
-    borderLeftWidth: 3,
-    borderLeftColor: theme.borderAccent,
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: theme.isDark ? 0.3 : 0.08,
+    shadowRadius: 12,
+    elevation: 4,
   },
   productImage: {
-    width: 95,
-    height: 95,
-    borderRadius: RADIUS.md,
+    width: '100%',
+    height: 200,
     backgroundColor: theme.surfaceElevated,
+    resizeMode: 'cover',
   },
   productInfo: {
-    flex: 1,
-    marginLeft: 14,
-    justifyContent: 'center',
+    padding: 16,
   },
   productBrand: {
     fontSize: 10,
@@ -558,4 +683,45 @@ const styles = (theme: any) => StyleSheet.create({
     fontWeight: '800',
     color: theme.primary,
   },
+  searchResultCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: theme.surface,
+    padding: 12,
+    borderRadius: RADIUS.lg,
+    marginBottom: 10,
+    borderWidth: 1,
+    borderColor: theme.border,
+  },
+  searchResultImage: {
+    width: 48,
+    height: 48,
+    borderRadius: RADIUS.md,
+    backgroundColor: theme.surfaceGlass,
+    marginRight: 12,
+  },
+  searchResultInfo: {
+    flex: 1,
+    marginRight: 12,
+  },
+  searchResultTitle: {
+    fontSize: 15,
+    fontWeight: '700',
+    color: theme.textPrimary,
+    marginBottom: 4,
+  },
+  searchResultSubtitle: {
+    fontSize: 13,
+    color: theme.textSecondary,
+  },
+  searchResultBadge: {
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: 6,
+  },
+  searchResultBadgeText: {
+    fontSize: 10,
+    fontWeight: '800',
+    letterSpacing: 0.5,
+  }
 });

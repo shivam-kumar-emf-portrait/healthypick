@@ -2,9 +2,8 @@ import axios from 'axios';
 import * as SecureStore from 'expo-secure-store';
 import { Platform } from 'react-native';
 
-// Use EXPO_PUBLIC_API_URL or fallback to android emulator localhost alias
-// If running on a physical device, set EXPO_PUBLIC_API_URL in .env to http://<YOUR_LOCAL_IP>:3001
-const API_URL = process.env.EXPO_PUBLIC_API_URL || (Platform.OS === 'android' ? 'http://10.0.2.2:3001' : 'http://localhost:3001');
+// Use EXPO_PUBLIC_API_URL, fallback to production URL if not set
+const API_URL = process.env.EXPO_PUBLIC_API_URL || 'https://healthypick-backend.onrender.com';
 
 export const api = axios.create({
   baseURL: API_URL,
@@ -25,3 +24,26 @@ api.interceptors.request.use(async (config) => {
   }
   return config;
 });
+
+export const uploadImage = async (endpoint: string, uri: string, name: string) => {
+  const formData = new FormData();
+  
+  // Use a clean, plain object for the React Native file part
+  const filePart = { 
+    uri: Platform.OS === 'android' ? uri : uri.replace('file://', ''), 
+    name: name || 'upload.jpg', 
+    type: 'image/jpeg' 
+  };
+  
+  formData.append('file', filePart as any);
+  
+  try {
+    // Using axios (api) bypasses potential fetch polyfill issues with FormData in newer RN versions.
+    // Do NOT set Content-Type; axios sets it automatically with the correct boundary.
+    const res = await api.post(endpoint, formData);
+    return res.data;
+  } catch (error: any) {
+    let errorMsg = error.response?.data?.message || error.message || 'Upload failed';
+    throw new Error(errorMsg);
+  }
+};

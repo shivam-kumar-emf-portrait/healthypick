@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { View, Text, StyleSheet, SafeAreaView, ActivityIndicator, Switch, ScrollView, StatusBar } from 'react-native';
+import { View, Text, StyleSheet, SafeAreaView, ActivityIndicator, Switch, ScrollView, StatusBar, Alert } from 'react-native';
 import { useAuth, useUser } from '@clerk/clerk-expo';
 import { useRouter } from 'expo-router';
 import { User, LogOut, Settings, Shield, Heart, Moon, Sun, ChevronRight } from 'lucide-react-native';
@@ -32,7 +32,10 @@ export default function ProfileScreen() {
   }, [isSignedIn, user]);
 
   const handleLogout = async () => {
-    await signOut();
+    Alert.alert('Log Out', 'Are you sure you want to log out?', [
+      { text: 'Cancel', style: 'cancel' },
+      { text: 'Log Out', style: 'destructive', onPress: async () => await signOut() }
+    ]);
   };
 
   if (!isLoaded || (isSignedIn && loadingProfile)) {

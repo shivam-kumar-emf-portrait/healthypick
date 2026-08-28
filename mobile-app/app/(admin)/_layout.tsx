@@ -48,6 +48,8 @@ export default function AdminLayout() {
       <Stack.Screen name="categories/form" options={{ title: 'Category Form', headerShown: true }} />
       <Stack.Screen name="products/index" options={{ title: 'Products', headerShown: true }} />
       <Stack.Screen name="products/form" options={{ title: 'Product Form', headerShown: true }} />
+      <Stack.Screen name="advertisements/index" options={{ title: 'Advertisements', headerShown: true }} />
+      <Stack.Screen name="advertisements/form" options={{ title: 'Advertisement Form', headerShown: true }} />
     </Stack>
   );
 }

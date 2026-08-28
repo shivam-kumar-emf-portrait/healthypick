@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { View, Text, StyleSheet, Animated, SafeAreaView } from 'react-native';
 import { useRouter } from 'expo-router';
-// import { Audio } from 'expo-av'; // We will mock this or handle it cleanly if the file is missing
+
 
 export default function SplashScreen() {
   const router = useRouter();

@@ -43,6 +43,103 @@ export class ProductsService {
     });
   }
 
+  async search(q: string) {
+    if (!q || q.trim() === '') return [];
+
+    const lowerQ = q.toLowerCase();
+    const suggestions: any[] = [];
+
+    // Search Categories
+    const categories = await this.prisma.category.findMany({
+      where: {
+        isActive: true,
+        OR: [
+          { name: { contains: q, mode: 'insensitive' } },
+          { description: { contains: q, mode: 'insensitive' } }
+        ]
+      }
+    });
+
+    for (const cat of categories) {
+      let score = 0;
+      if (cat.name.toLowerCase() === lowerQ) score = 100;
+      else if (cat.name.toLowerCase().includes(lowerQ)) score = 80;
+      else score = 50;
+
+      suggestions.push({
+        id: cat.id,
+        type: 'CATEGORY',
+        title: cat.name,
+        subtitle: cat.description || 'Category',
+        imageUrl: cat.imageUrl,
+        score
+      });
+    }
+
+    // Search Products
+    const products = await this.prisma.product.findMany({
+      where: {
+        isVisible: true,
+        OR: [
+          { name: { contains: q, mode: 'insensitive' } },
+          { brand: { contains: q, mode: 'insensitive' } },
+          { description: { contains: q, mode: 'insensitive' } }
+        ]
+      },
+      include: { images: true }
+    });
+
+    const brandSet = new Set<string>();
+
+    for (const prod of products) {
+      const pName = prod.name.toLowerCase();
+      const pBrand = prod.brand.toLowerCase();
+      
+      // Calculate Product Score
+      let pScore = 0;
+      if (pName === lowerQ) pScore = 110;
+      else if (pName.startsWith(lowerQ)) pScore = 90;
+      else if (`${pBrand} ${pName}` === lowerQ) pScore = 95;
+      else if (pName.includes(lowerQ)) pScore = 70;
+      else if (pBrand === lowerQ) pScore = 85;
+      else if (pBrand.includes(lowerQ)) pScore = 60;
+      else pScore = 40; // description match
+
+      suggestions.push({
+        id: prod.id,
+        type: 'PRODUCT',
+        title: prod.name,
+        subtitle: prod.brand,
+        imageUrl: prod.mainImageUrl || prod.images?.[0]?.url,
+        score: pScore
+      });
+
+      // Also extract matching brands
+      if (pBrand.includes(lowerQ) && !brandSet.has(pBrand)) {
+        brandSet.add(pBrand);
+        let bScore = 0;
+        if (pBrand === lowerQ) bScore = 105;
+        else if (pBrand.startsWith(lowerQ)) bScore = 85;
+        else bScore = 65;
+
+        suggestions.push({
+          id: `brand-${pBrand}`,
+          type: 'BRAND',
+          title: prod.brand,
+          subtitle: 'Brand',
+          imageUrl: null,
+          score: bScore
+        });
+      }
+    }
+
+    // Sort by descending score
+    suggestions.sort((a, b) => b.score - a.score);
+
+    // Remove score before sending
+    return suggestions.map(({ score, ...rest }) => rest);
+  }
+
   async findOne(id: string) {
     const product = await this.prisma.product.findUnique({
       where: { id },
