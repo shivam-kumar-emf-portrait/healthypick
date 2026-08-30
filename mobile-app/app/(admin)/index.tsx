@@ -47,7 +47,7 @@ export default function AdminDashboard() {
 
           <AnimatedPressable
             style={{ backgroundColor: theme.surface, borderRadius: RADIUS.lg, padding: 20, flexDirection: 'row', alignItems: 'center', borderWidth: 1, borderColor: theme.border, shadowColor: '#000', shadowOffset: { width: 0, height: 2 }, shadowOpacity: isDark ? 0.25 : 0.06, shadowRadius: 8, elevation: 3 }}
-            onPress={() => router.push('/(admin)/advertisements/index')}
+            onPress={() => router.push('/(admin)/advertisements' as any)}
           >
             <View style={{ width: 56, height: 56, borderRadius: RADIUS.md, backgroundColor: 'rgba(236,72,153,0.15)', justifyContent: 'center', alignItems: 'center', marginRight: 16 }}>
               <LayoutList size={28} color="#f472b6" />

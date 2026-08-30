@@ -7,12 +7,14 @@ import { RADIUS } from '../../../constants/theme';
 import { AnimatedPressable } from '../../../components/AnimatedPressable';
 import { Skeleton } from '../../../components/Skeleton';
 import { useTheme } from '../../../context/ThemeContext';
+import { useRefreshStore } from '../../../store/refreshStore';
 
 export default function ProductsList() {
   const { theme, isDark } = useTheme();
   const [products, setProducts] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
+  const triggerProductRefresh = useRefreshStore(state => state.triggerProductRefresh);
   const router = useRouter();
 
   useEffect(() => { fetchProducts(); }, []);
@@ -35,6 +37,7 @@ export default function ProductsList() {
         try {
           await api.delete(`/products/${id}`);
           fetchProducts();
+          triggerProductRefresh();
           Alert.alert('Success', 'Product deleted successfully.');
         } catch (error) {
           console.error(error);

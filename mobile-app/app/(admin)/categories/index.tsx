@@ -1,17 +1,20 @@
 import { useEffect, useState } from 'react';
-import { View, Text, FlatList, Image, SafeAreaView, StatusBar, Alert } from 'react-native';
+import { View, Text, FlatList, Image, SafeAreaView, StatusBar, Alert, TextInput } from 'react-native';
 import { useRouter } from 'expo-router';
-import { Plus, Edit2, Trash2 } from 'lucide-react-native';
+import { Plus, Edit2, Trash2, Search } from 'lucide-react-native';
 import { api } from '../../../lib/api';
 import { RADIUS } from '../../../constants/theme';
 import { AnimatedPressable } from '../../../components/AnimatedPressable';
 import { Skeleton } from '../../../components/Skeleton';
 import { useTheme } from '../../../context/ThemeContext';
+import { useRefreshStore } from '../../../store/refreshStore';
 
 export default function CategoriesList() {
   const { theme, isDark } = useTheme();
   const [categories, setCategories] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
+  const [searchQuery, setSearchQuery] = useState('');
+  const triggerCategoryRefresh = useRefreshStore(state => state.triggerCategoryRefresh);
   const router = useRouter();
 
   useEffect(() => { fetchCategories(); }, []);
@@ -49,6 +52,7 @@ export default function CategoriesList() {
               try {
                 await api.delete(`/categories/${id}`);
                 fetchCategories();
+                triggerCategoryRefresh();
                 Alert.alert('Success', 'Category deleted successfully.');
               } catch (error) {
                 console.error(error);
@@ -124,6 +128,7 @@ export default function CategoriesList() {
             try {
               await api.delete(`/categories/${categoryId}`);
               fetchCategories();
+              triggerCategoryRefresh();
               Alert.alert('Success', 'Category and products deleted successfully.');
             } catch (err) {
               console.error(err);
@@ -147,10 +152,12 @@ export default function CategoriesList() {
     );
   }
 
+  const filteredCategories = categories.filter(c => c.name.toLowerCase().includes(searchQuery.toLowerCase()));
+
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: theme.background }}>
       <StatusBar barStyle={isDark ? 'light-content' : 'dark-content'} backgroundColor={theme.background} />
-      <View style={{ padding: 16 }}>
+      <View style={{ padding: 16, flex: 1 }}>
         <AnimatedPressable
           style={{ flexDirection: 'row', backgroundColor: theme.primary, padding: 14, borderRadius: RADIUS.md, alignItems: 'center', justifyContent: 'center', marginBottom: 16, shadowColor: theme.primary, shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.4, shadowRadius: 10, elevation: 5 }}
           onPress={() => router.push({ pathname: '/(admin)/categories/form', params: { id: 'new' } })}
@@ -159,8 +166,19 @@ export default function CategoriesList() {
           <Text style={{ color: '#fff', fontWeight: '700', marginLeft: 8, fontSize: 15 }}>Add Category</Text>
         </AnimatedPressable>
 
+        <View style={{ flexDirection: 'row', backgroundColor: theme.surface, paddingHorizontal: 12, paddingVertical: 10, borderRadius: RADIUS.md, marginBottom: 16, alignItems: 'center', borderWidth: 1, borderColor: theme.border }}>
+          <Search color={theme.textTertiary} size={18} />
+          <TextInput
+            placeholder="Search categories..."
+            placeholderTextColor={theme.textTertiary}
+            style={{ flex: 1, marginLeft: 8, color: theme.textPrimary, fontSize: 15 }}
+            value={searchQuery}
+            onChangeText={setSearchQuery}
+          />
+        </View>
+
         <FlatList
-          data={categories}
+          data={filteredCategories}
           keyExtractor={(item) => item.id}
           contentContainerStyle={{ paddingBottom: 40 }}
           renderItem={({ item }) => (

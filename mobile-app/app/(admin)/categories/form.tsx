@@ -8,12 +8,14 @@ import { api, uploadImage } from '../../../lib/api';
 import { RADIUS } from '../../../constants/theme';
 import { AnimatedPressable } from '../../../components/AnimatedPressable';
 import { useTheme } from '../../../context/ThemeContext';
+import { useRefreshStore } from '../../../store/refreshStore';
 
 export default function CategoryForm() {
   const { theme, isDark } = useTheme();
   const { id } = useLocalSearchParams();
   const router = useRouter();
   const isEditing = id !== 'new';
+  const triggerCategoryRefresh = useRefreshStore(state => state.triggerCategoryRefresh);
 
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
@@ -130,6 +132,7 @@ export default function CategoryForm() {
         await api.post('/categories', payload);
         Alert.alert('Success', 'Category added successfully.');
       }
+      triggerCategoryRefresh();
       router.back();
     } catch (error: any) {
       console.error(error);

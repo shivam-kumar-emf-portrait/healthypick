@@ -4,98 +4,363 @@
 
 This document serves as an exhaustive guide to the HealthyPick application. It is designed to be used as a master reference for developers, a project hand-off document, and a preparation guide for technical interviews regarding this specific codebase.
 
------------------------------------------------------------------------------------
-## PART 1: DEEP DIVE INTO TECHNOLOGY STACK & ARCHITECTURE
------------------------------------------------------------------------------------
+==================================================
+# 1. PROJECT OVERVIEW
+==================================================
+HealthyPick is an intelligent, modern, and aesthetically premium mobile application designed to help users discover, search, and navigate through a vast array of health-conscious food products and groceries. 
 
-### 1.1 Frontend Framework: React Native with Expo & Expo Router
-- **What it is:** A framework for building native apps using React and TypeScript.
-- **Why Expo:** We utilized the Expo Managed Workflow to avoid the immense boilerplate of Bare React Native. Expo provides "Over-The-Air" (OTA) updates, bypassing the App Store review process for JavaScript changes. It also auto-links native modules.
-- **Why Expo Router:** We migrated away from standard React Navigation to Expo Router. Expo Router brings file-based routing (like Next.js on the web) to mobile. This means the folder structure `app/(tabs)/index.tsx` automatically dictates the navigation state, deeply linking URLs seamlessly across Android and iOS.
-- **Alternatives Rejected:** 
-  - *Flutter:* Uses Dart, which silos the codebase away from our web-oriented JavaScript backend.
-  - *Bare React Native:* Requires modifying `AppDelegate.mm` and `MainActivity.java` manually, increasing maintenance burden.
+**For Non-Technical People:**
+HealthyPick is a smart shopping companion app. It curates a catalog of healthy food products (like low-sugar, high-protein items), groups them into categories, and allows you to search for them intuitively. When you find something you like, you can view its nutritional information, save it to your favorites, and click a link to buy it from your preferred online store.
 
-### 1.2 Backend Framework: NestJS (Node.js)
-- **What it is:** A progressive Node.js framework built with and fully supporting TypeScript.
-- **Why NestJS:** We built the backend using NestJS because it enforces a highly scalable, enterprise-level architecture out-of-the-box. It uses Dependency Injection (DI) and separates logic into Controllers (handling HTTP routes) and Services (handling business logic).
-- **Alternatives Rejected:**
-  - *Express.js:* Express is unopinionated. In large applications, Express rapidly devolves into "spaghetti code" without strict architectural guidelines. NestJS forces clean code separation.
-  - *Django/Python:* We wanted a unified language (TypeScript) across both the mobile frontend and the backend.
+**For Developers:**
+HealthyPick is a React Native mobile application built on the Expo managed workflow using Expo Router. It interacts via a REST API with a NestJS backend connected to a PostgreSQL database (managed via Prisma) on Supabase. Authentication is handled fully by Clerk via JWTs, ensuring stateless, secure API communication. The app implements a custom, AI-inspired UI with rich micro-interactions, robust image carousels, and an embedded admin dashboard for managing dynamic advertisements, categories, and products on the fly.
 
-### 1.3 Database & ORM: Prisma + PostgreSQL
-- **What it is:** Prisma is a next-generation ORM that auto-generates a type-safe database client.
-- **Why Prisma:** Prisma parses a `schema.prisma` file and generates strict TypeScript types. This means if a database column is renamed, the TypeScript compiler will immediately throw errors in the backend code before it is even run, preventing runtime crashes.
-- **Alternatives Rejected:**
-  - *TypeORM:* Relies heavily on complex decorators and reflects, which often leads to obscure runtime mapping errors.
+**30-Second Interview Explanation:**
+"HealthyPick is a premium React Native mobile app built with Expo Router that curates health-conscious food products. It uses a NestJS and PostgreSQL backend to serve a dynamic catalog, allowing users to search, favorite, and discover nutritional information. Authentication is secured by Clerk, and all content—including dynamic advertisement carousels—is managed through an integrated, protected Admin Dashboard."
 
-### 1.4 Authentication: Clerk
-- **What it is:** A complete suite of embeddable UIs, flexible APIs, and admin dashboards to authenticate and manage users.
-- **Why Clerk:** Building secure authentication (salting, hashing, JWT rotation, session invalidation, OAuth providers) is extremely risky and time-consuming. Clerk handles all of this, including advanced features like Two-Factor Authentication (2FA) and Google Sign-In, instantly.
-- **How it integrates:** The mobile frontend communicates directly with Clerk via `@clerk/clerk-expo`. The backend verifies Clerk tokens via middleware to secure API routes.
+==================================================
+# 2. PROJECT GOALS AND PRODUCT VISION
+==================================================
+**Original Idea:** Create a simple directory of healthy grocery products to help people make better dietary choices.
+**Current Product Vision:** Become a centralized, high-end "discovery engine" for health products where users can easily browse nutritional highlights and seamlessly be redirected to affiliate stores (Amazon, Zepto, Blinkit) for purchase.
+**User Experience Goals:** The app MUST feel premium—using glassmorphism, dynamic gradients, smooth animations, and clean layouts (no clutter, 3-column compact grids, elegant bubble paginations).
+**Business Model:** Affiliate marketing. Users discover products on HealthyPick, and the app redirects them to an external marketplace via an affiliate link. (Currently, the app stores links like Amazon/Zepto, though the strict affiliate link generation is `PLANNED / NOT YET IMPLEMENTED`).
+**Future Ideas:** Adding an AI assistant (`PLANNED`) where users can chat to get dietary recommendations based on their health profiles.
 
-### 1.5 AI Integration: OpenRouter API
-- **What it is:** A unified API router that aggregates dozens of LLM (Large Language Model) providers.
-- **Why OpenRouter:** Instead of hard-coding an OpenAI or Google API integration, OpenRouter acts as a middleware. If Google's Gemma model goes down, our backend `ai.service.ts` uses an array of fallback models (e.g., switching instantly to Llama 3 or DeepSeek) ensuring 100% uptime for the chatbot.
+==================================================
+# 3. COMPLETE TECHNOLOGY STACK
+==================================================
 
-### 1.6 UI & Styling: Custom Glassmorphic Theme System
-- **What it is:** A custom-built React Context (`ThemeContext`) coupled with React Native `StyleSheet`.
-- **Why Custom:** We built a centralized theme provider that injects a `theme` object containing colors like `surfaceGlass` and `borderAccent`. This allows instant, app-wide toggling between Light and Dark modes without restarting the app. We prioritized a premium, translucent "glassmorphic" aesthetic.
-- **Alternatives Rejected:**
-  - *NativeWind (Tailwind for RN):* Compiling Tailwind classes into React Native styles can occasionally cause performance hiccups or fail to render complex native elevations correctly on Android.
+| Layer | Technology | Version | Purpose | Where Used |
+|---|---|---|---|---|
+| Frontend | React Native | 0.74+ | Native UI rendering | `mobile-app/` |
+| Frontend | Expo | 51 | Build system, managed workflow, OTA updates | `mobile-app/` |
+| Frontend | Expo Router | 3.5+ | File-based navigation | `mobile-app/app/` |
+| Frontend | TypeScript | 5.1+ | Static typing for safety | Entire project |
+| Backend | NestJS | 10+ | Enterprise-grade API framework | `backend/` |
+| Backend | Node.js | 20+ | JS Runtime | `backend/` |
+| Database | PostgreSQL (Supabase) | 15+ | Relational data storage | Supabase Cloud |
+| ORM | Prisma | 5+ | Type-safe database queries | `backend/prisma/` |
+| Auth | Clerk | - | User identity and JWT issuance | Both |
+| Storage | Supabase Storage | - | Image hosting | Backend Image API |
+| HTTP Client | Axios | 1.7+ | Fetching data from API | `mobile-app/lib/api.ts` |
+| UI | Lucide React Native | - | Vector icons | Frontend components |
+| UI | Expo Linear Gradient | - | Premium background effects | Frontend UI |
+| Deploy | Render | - | Hosting the NestJS API | Production |
 
------------------------------------------------------------------------------------
-## PART 2: DETAILED FEATURE MAP & CODE DIRECTORIES
------------------------------------------------------------------------------------
+==================================================
+# 4. COMPLETE SYSTEM ARCHITECTURE
+==================================================
 
-### 2.1 Authentication Subsystem (`mobile-app/app/(auth)/`)
-- **`login.tsx`:** 
-  - *Features:* Email/Password authentication, Google OAuth trigger, Forgot Password logic.
-  - *Custom Logic:* Contains a fully custom, heavily styled Two-Factor Authentication (2FA) state. It intercepts Clerk's `needs_second_factor` status, dynamically renders a 6-digit OTP input UI, handles focus states without breaking Android layouts, and submits the 2FA code back to Clerk.
-- **`register.tsx`:** 
-  - *Features:* New user creation, data validation, and email verification step (OTP).
+**Main Flow Architecture:**
+```text
+[ Mobile App (React Native + Expo) ]
+      ↓  (Axios HTTP Requests + Clerk JWT in Authorization Header)
+[ NestJS Backend API Layer (Controllers) ]
+      ↓  (Validation & Routing)
+[ NestJS Services (Business Logic) ]
+      ↓  (Prisma ORM)
+[ Supabase PostgreSQL Database ]
+```
 
-### 2.2 Core Application Shell (`mobile-app/app/(tabs)/`)
-- **`_layout.tsx`:** The root tab navigator. Customizes the bottom tab bar with dynamic icons and theme-aware colors based on the `ThemeContext`.
-- **`index.tsx` (Dashboard):** Fetches the latest featured healthy products and categories from the backend. Utilizes horizontal `FlatList` components for performant swiping.
-- **`categories.tsx`:** A grid layout listing all available product categories.
-- **`ask-ai.tsx`:** 
-  - *Features:* A real-time chat interface. 
-  - *Logic:* Maps user inputs to a chat array, sends the history to the backend `/ai/conversation` endpoint, and appends the AI's response. Handles loading states natively.
-- **`profile.tsx`:** Displays the Clerk user profile data, manages session logout, and contains the critical Light/Dark mode toggle switch.
+**Image Flow Architecture:**
+```text
+[ Mobile App Image Picker ]
+      ↓  (Base64 string sent via Axios POST to avoid FormData Android bugs)
+[ NestJS Images Controller ]
+      ↓  (Buffer conversion & Supabase JS Client)
+[ Supabase Storage Bucket ]
+      ↓  (Returns public URL)
+[ Database stores URL ]
+      ↓
+[ Mobile App renders <Image source={{uri}}> ]
+```
 
-### 2.3 Standalone Screens & Modals
-- **`mobile-app/app/favorites.tsx`:** A dedicated screen displaying the user's liked items. It uses a `ThemedStack` to ensure the native Android background color perfectly matches the dark mode theme, preventing white flashes during navigation.
+==================================================
+# 5. FRONTEND ARCHITECTURE
+==================================================
+**Directory Structure (`mobile-app/`):**
+- `app/`: Expo Router file-based navigation logic and screens.
+- `components/`: Reusable UI elements (`CompactProductCard`, `AnimatedPressable`).
+- `lib/`: Utilities, primarily `api.ts` which configures Axios to automatically attach the Clerk JWT token.
+- `context/`: Global state (`ThemeContext` for dynamic light/dark mode).
+- `constants/`: Design system (`COLORS`, `SHADOWS`, `RADIUS` inside `theme.ts`).
 
-### 2.4 Admin Dashboard (`mobile-app/app/(admin)/`)
-- **`index.tsx` (Admin Hub):** Accessible only to users with Admin roles. Displays metrics.
-- **`categories/index.tsx` & `categories/form.tsx`:** Screens for full CRUD operations on categories. Forms include customized input styling and image-picker integrations.
-- **`products/index.tsx` & `products/form.tsx`:** Complex forms for adding new products to the database, assigning them to categories, and managing metadata.
+**Important Screens:**
+- **Home (`app/(tabs)/index.tsx`):**
+  - *Purpose:* Main discovery feed.
+  - *UI:* Search bar, category chips, advertisement carousel, 3-column product grid.
+  - *Logic:* Debounces search input. Manages 3 states (Normal, Suggesting, Results).
+- **Product Details (`app/product/[id].tsx`):**
+  - *Purpose:* Show extensive product information.
+  - *UI:* Image carousel with bubble pagination, health tags, nutritional label viewer, related products.
+  - *Logic:* Fetches `/products/:id`, `/products?categoryId=...`, `/categories`. Uses `ScrollView` for entire page to prevent `VirtualizedList` nested warnings.
+- **Admin Dashboard (`app/(admin)/index.tsx`):**
+  - *Purpose:* Central hub for content management. Protected by Clerk role/metadata (currently client-side accessible if button is shown, but API validates).
+- **Admin Advertisement Management (`app/(admin)/advertisements/index.tsx` & `form.tsx`):**
+  - *Purpose:* Allows admin to search *existing* products/categories/brands to feature them on the Home carousel. Requires image upload.
 
-### 2.5 Backend Micro-Services (`backend/src/`)
-- **`ai/` module:** 
-  - *Service (`ai.service.ts`):* Manages the HTTP requests to OpenRouter. Contains the robust fallback array of model slugs. If a primary model returns a 404 or 429 (Rate Limit), it catches the error and seamlessly attempts the next model in the array.
-- **`users/` module:** Syncs user data. When a user registers on the mobile app via Clerk, a webhook triggers this endpoint to mirror the user profile in our local PostgreSQL database for relational queries.
-- **`products/` & `categories/` modules:** RESTful endpoints built with NestJS decorators (`@Get()`, `@Post()`). Uses Prisma Client to execute database queries safely.
+==================================================
+# 6. NAVIGATION ARCHITECTURE
+==================================================
+```text
+app/
+├── _layout.tsx (ClerkProvider, ThemeProvider, Stack)
+├── index.tsx (Redirects to /categories or home)
+├── favorites.tsx (Standalone modal/stack screen)
+├── category/
+│   └── [id].tsx (Dynamic route for category products)
+├── product/
+│   └── [id].tsx (Dynamic route for product details)
+├── (tabs)/
+│   ├── _layout.tsx (Bottom Tab Navigator)
+│   ├── index.tsx (Home Screen)
+│   ├── categories.tsx
+│   ├── profile.tsx
+│   └── chat.tsx (PLANNED)
+├── (auth)/
+│   ├── login.tsx
+│   └── register.tsx
+└── (admin)/
+    ├── _layout.tsx (Admin Stack)
+    ├── index.tsx (Dashboard)
+    ├── advertisements/ (index & form)
+    ├── categories/ (index & form & delete-products)
+    └── products/ (index & form)
+```
+- **Route Groups `(...)`**: Used to group related screens without adding the folder name to the URL path. `(tabs)` creates the bottom tab bar.
+- **Dynamic Routes `[id]`**: Captures the URL parameter (e.g., `/product/123` -> `id = 123`).
+- **Pitfalls:** Expo Router strictly types route paths. Writing `router.push('/(admin)/advertisements/index')` caused runtime "Unmatched Route" errors on Android. The fix was routing to `/(admin)/advertisements` and casting `as any` to silence TS.
 
------------------------------------------------------------------------------------
-## PART 3: COMMON INTERVIEW QUESTIONS & ANSWERS
------------------------------------------------------------------------------------
+==================================================
+# 7. AUTHENTICATION AND USER IDENTITY
+==================================================
+Authentication is 100% managed by **Clerk**.
+1. User logs in on the mobile app via Clerk UI components.
+2. Clerk issues a short-lived JWT session token.
+3. `lib/api.ts` defines an Axios interceptor that calls `getToken()` from Clerk and attaches it as `Authorization: Bearer <token>` to every outgoing request.
+4. NestJS backend uses `@clerk/clerk-sdk-node` to validate the JWT in `JwtAuthGuard`.
+5. If valid, the backend extracts the `clerkUserId` from the token payload.
+6. The backend automatically creates a mirror `User` record in the PostgreSQL database if one does not exist (in `UsersService`).
+7. `req.user` is populated with the database UUID.
 
-**Q1: "How did you handle state management across the mobile app?"**
-*Answer:* For global state like themes and user sessions, we utilized React Context (`ThemeContext`) and Clerk's built-in session providers. This avoids the massive boilerplate of Redux. For local component state (like form inputs in the Admin dashboard or chat history in the AI screen), we relied heavily on standard `useState` and `useCallback` hooks to prevent unnecessary re-renders.
+**User Isolation Example (Favorites):**
+User A cannot see User B's favorites because the backend `FavoritesController` strictly queries `where: { userId: req.user.id }`. The mobile app never passes a `userId` in the body; the backend infers it exclusively from the cryptographically secure JWT.
 
-**Q2: "Can you explain the AI architecture in this project? What happens if the AI provider goes down?"**
-*Answer:* The mobile app never talks to the AI directly; it talks to our NestJS backend. The backend uses the OpenRouter API. We implemented a "waterfall fallback" system in `ai.service.ts`. We define an array of models (e.g., Gemma, Llama, DeepSeek). The service attempts the first model; if it throws an error (like a 500 server error or 404), the `try/catch` block intercepts it, logs the failure, and instantly retries the request using the next model in the array. This guarantees high availability for the end user.
+==================================================
+# 8. BACKEND ARCHITECTURE
+==================================================
+NestJS follows a strict Module -> Controller -> Service pattern.
 
-**Q3: "How does your theming system work, and what specific Android bugs did you encounter?"**
-*Answer:* We built a `useTheme` hook that provides a dynamic palette of colors. However, React Native handles layouts differently on iOS and Android. For example, dynamically changing the `elevation` property on Android to simulate a glowing border caused the native Android rendering engine to unmount and remount the `TextInput` layer. This completely broke user focus, causing the cursor to jump randomly. I solved this by removing dynamic `elevation` on Android and strictly using `borderColor` toggles, while retaining rich `shadowOpacity` properties for iOS.
+- **AppModule:** Root module configuring Prisma and global middleware.
+- **AuthModule / ClerkGuard:** Protects routes globally or per-controller.
+- **UsersModule:** Syncs Clerk users to the DB.
+- **ProductsModule:** 
+  - *Responsibilities:* CRUD for products, search logic, filtering.
+- **CategoriesModule:** 
+  - *Responsibilities:* CRUD for categories.
+- **FavoritesModule:** 
+  - *Responsibilities:* Managing the `userId` + `productId` many-to-many relationship table.
+- **AdvertisementsModule:** 
+  - *Responsibilities:* Managing dynamic promotional carousels.
+- **ImagesModule:** 
+  - *Responsibilities:* Handling base64 uploads, uploading to Supabase Storage, generating public URLs.
 
-**Q4: "Why did you choose NestJS over Express for the backend?"**
-*Answer:* As the application scales to include AI logic, user syncing, product management, and favorites, Express becomes very difficult to manage. NestJS provides a strict, Angular-like architecture. It forced us to separate our route definitions (Controllers) from our business logic (Services) and database interactions (Prisma). The built-in Dependency Injection makes unit testing significantly easier in the future.
+==================================================
+# 9. COMPLETE API DOCUMENTATION
+==================================================
+| Method | Endpoint | Auth | Purpose |
+|---|---|---|---|
+| POST | `/images/upload` | Yes (Admin) | Uploads base64 string to Supabase Storage. Returns public URL. |
+| GET | `/products` | No | Fetches products. Supports `?search=X` and `?categoryId=Y`. |
+| GET | `/products/:id` | No | Fetches full product details. |
+| POST | `/products` | Yes (Admin) | Creates a new product. |
+| PATCH | `/products/:id` | Yes (Admin) | Updates product details. |
+| GET | `/categories` | No | Fetches active categories. |
+| POST | `/categories` | Yes (Admin) | Creates a category. |
+| GET | `/favorites` | Yes | Fetches user's favorited products. |
+| POST | `/favorites/:productId` | Yes | Toggles favorite status for the authenticated user. |
+| GET | `/advertisements` | No | Fetches active advertisements ordered by `order` field. |
+| POST | `/advertisements` | Yes (Admin) | Creates an advertisement linking to an existing product/category. |
 
-**Q5: "How is the app secured?"**
-*Answer:* We offloaded identity management to Clerk. The mobile app obtains a short-lived JWT (JSON Web Token) from Clerk upon login. Every request made to the NestJS backend includes this token in the `Authorization: Bearer` header. The backend has a global guard that intercepts requests, validates the JWT signature against Clerk's public keys, and rejects unauthorized requests before they ever reach the controllers. We also implemented Two-Factor Authentication (2FA) handling directly inside our custom native login screens.
+==================================================
+# 10. DATABASE ARCHITECTURE (PRISMA)
+==================================================
+**Core Models:**
+- `User`: `id`, `clerkUserId` (unique), `role`.
+- `Category`: `id`, `name`, `imageUrl`, `isActive`, `order`.
+- `Product`: Massive table holding `calories`, `protein`, `ingredients`, `mainImageUrl`, `price`, etc. Belongs to a `Category`.
+- `ProductImage`: 1-to-many for extra product carousel images.
+- `Advertisement`: `id`, `imageUrl`, `destinationType` (enum: PRODUCT, CATEGORY, BRAND), `destinationId`.
+- `Favorite`: Join table containing `userId` and `productId`.
 
-**Q6: "How did you solve the 'White Flash' navigation bug in React Native?"**
-*Answer:* React Native's `Stack` navigator defaults to a white native background, regardless of what React components you render inside it. In Dark Mode, this causes a blinding white flash during screen transitions. I fixed this by creating a wrapper `ThemedStack` component in `_layout.tsx` that reads from our `ThemeContext` and dynamically injects `contentStyle: { backgroundColor: theme.background }` directly into the native screen options, ensuring the underlying native view is completely dark before the React components even mount.
+**Key Constraints:**
+- `@@unique([userId, productId])` on `Favorite`: A database-level constraint ensuring a user cannot favorite the same product twice, preventing race conditions if the user rapidly double-taps the heart icon.
+
+==================================================
+# 11. IMAGE STORAGE ARCHITECTURE
+==================================================
+Images are hosted on **Supabase Storage**.
+**The Upload Flow:**
+1. Mobile app uses `expo-image-picker` to select an image from the gallery.
+2. The image is compressed and converted to a `base64` string natively on the device.
+3. The mobile app sends a JSON payload `{ filename, base64 }` via Axios POST to `/images/upload`.
+4. The NestJS backend converts the base64 string back into a Buffer.
+5. The Buffer is uploaded to Supabase Storage using `@supabase/supabase-js`.
+6. Supabase returns a public URL, which is saved to the Postgres database.
+
+**The "Unsupported FormDataPart" Bug History:**
+Initially, we used `FormData` to upload binary files (multipart/form-data). React Native's Android networking layer frequently breaks when appending complex binary blobs to `FormData`, throwing `Unsupported FormDataPart implementation`. We completely circumvented this bug by encoding files as `base64` strings and sending standard `application/json` payloads.
+
+==================================================
+# 12. HOME SCREEN ARCHITECTURE
+==================================================
+The Home screen (`app/(tabs)/index.tsx`) handles three distinct UI states seamlessly:
+1. **Normal State:** Shows Advertisement Carousel, Categories row, and an "All Products" 3-column grid.
+2. **Suggesting State (User typing):** If `searchQuery` length > 0 but not submitted, it fetches `/products?search=...` and displays a dropdown of textual suggestions (Product names, Brands).
+3. **Results State (User submitted):** The suggestion dropdown hides, and the main screen transforms into a 3-column grid of purely search results. Advertisements and Categories are hidden.
+
+==================================================
+# 13. SEARCH SYSTEM
+==================================================
+Currently implemented entirely in the NestJS backend via Prisma query filters.
+When `/products?search=oil` is called, Prisma uses an `OR` condition to match:
+- `name` contains "oil" (case-insensitive)
+- `brand` contains "oil" (case-insensitive)
+- `description` contains "oil"
+- `category.name` contains "oil"
+
+This allows users to search for "Fortune" (brand) or "Oil" (category/name) and retrieve the correct products. (`Relevance scoring` is `PLANNED / NOT YET IMPLEMENTED`—currently relies on DB default ordering).
+
+==================================================
+# 14. PRODUCT CARD ARCHITECTURE
+==================================================
+The `CompactProductCard.tsx` is a highly optimized, dynamically sized 3-column UI component.
+- **Image Swipe:** Contains a horizontal `ScrollView` with `pagingEnabled=true` allowing users to swipe through product images directly on the home feed without opening the product page.
+- **The VirtualizedList Bug:** We previously used a `FlatList` for the inner image swipe. When the user requested a "Related Products" horizontal `ScrollView` at the bottom of the Product Details page, React Native threw: *"VirtualizedLists should never be nested inside plain ScrollViews with the same orientation"*. We resolved this architecturally by converting the inner `FlatList` to a `ScrollView`. It maintained identical manual swipe capabilities while eliminating the virtualization crash.
+
+==================================================
+# 15. CATEGORY SYSTEM
+==================================================
+Categories group products. Deleting a category cascades or requires product reassignment (`PLANNED`). Currently, products strictly belong to a single `categoryId`. Tapping a category navigates to `app/category/[id].tsx`, fetching `/products?categoryId=ID`.
+
+==================================================
+# 16. FAVORITES SYSTEM
+==================================================
+- **UI:** `FavoriteButton.tsx` performs an "Optimistic UI Update". When tapped, the heart instantly fills/unfills *before* the API call completes to make the app feel blazingly fast.
+- **API:** If the POST to `/favorites/:id` fails, the state rolls back, and the user is alerted.
+- **DB:** Protected by the unique constraint on `[userId, productId]`.
+
+==================================================
+# 17. ADVERTISEMENT SYSTEM
+==================================================
+Advertisements in HealthyPick are NOT standalone products. They are promotional banners linking to existing content.
+- **Admin Flow:** Admin uploads a wide promotional banner image, selects a `DestinationType` (e.g., PRODUCT), and searches the backend for the exact product ID to link to.
+- **Home Carousel:** Renders a horizontal `FlatList` of these banners. Tapping a banner seamlessly routes the user to `app/product/[id].tsx` based on the saved destination.
+
+==================================================
+# 18. ADMIN DASHBOARD
+==================================================
+Access is technically restricted to admin users (role enforcement on backend).
+Admins can:
+- **Products:** Add (including rich nutritional facts, multiple images via base64, health tags), Edit, Delete.
+- **Categories:** Add, Edit, Delete.
+- **Advertisements:** Add dynamic banners, reorder them, link them to specific pages.
+
+==================================================
+# 19. ERROR HANDLING AND DEBUGGING HISTORY
+==================================================
+- **FormData Bug:** Diagnosed via Android Logcat throwing `Unsupported FormDataPart`. Fixed by transitioning all file uploads to JSON Base64.
+- **ExpoLinearGradient Missing:** Added `<LinearGradient>` but app crashed with "Unregistered View". Diagnosed: Native modules require rebuilding the APK, cannot be added via OTA JS updates. Fix: Rebuilt Expo dev client.
+- **VirtualizedList Warning:** Diagnosed: Horizontal FlatList inside Horizontal ScrollView. Fix: Changed inner list to ScrollView.
+
+==================================================
+# 20. DEVELOPMENT BUILD / APK WORKFLOW
+==================================================
+Because we use Expo, 95% of our changes (UI, logic, API calls) are purely JavaScript. These can be tested immediately using `npx expo start` and the Expo Go app. 
+**HOWEVER:** If we install a library that contains Native Code (Java/Swift) such as `expo-image-picker` or `expo-linear-gradient`, the standard Expo Go app will crash. We MUST build a custom development APK using EAS (`eas build --profile development --platform android`) and install it on the Moto G85 to test.
+
+==================================================
+# 21. ENVIRONMENT VARIABLES AND CONFIGURATION
+==================================================
+- `EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY`: Used by frontend to initialize Clerk auth.
+- `EXPO_PUBLIC_API_URL`: Points to the NestJS backend (e.g., local IP or Render URL).
+- `DATABASE_URL`: Backend Prisma connection string to Supabase PostgreSQL.
+- `CLERK_SECRET_KEY`: Backend secret for verifying JWTs.
+
+==================================================
+# 22. DEPLOYMENT ARCHITECTURE
+==================================================
+- **Backend:** Pushed to GitHub -> Auto-deployed to Render.com (Node.js web service).
+- **Database:** Supabase managed PostgreSQL.
+- **Frontend:** Built via EAS Build into an APK/AAB for Google Play. Over-The-Air (OTA) updates are pushed via EAS Update.
+
+==================================================
+# 23. GIT / VERSION CONTROL WORKFLOW
+==================================================
+Standard feature-branch workflow. Backend changes must be merged and deployed to Render *before* deploying the new mobile frontend, otherwise the frontend will throw 404/500 errors looking for non-existent routes.
+
+==================================================
+# 24. SECURITY CONSIDERATIONS
+==================================================
+- **Stateless Auth:** No sessions stored in the DB. Pure JWT verification.
+- **Row-Level Isolation:** Controller logic heavily uses `req.user.id` to scope queries (e.g., Favorites).
+- **Admin Protection:** API routes modifying data (POST/PATCH/DELETE) require Admin role guard validation.
+
+==================================================
+# 25. PERFORMANCE CONSIDERATIONS
+==================================================
+- **Images:** Supabase Storage returns standard URLs. We use `resizeMode: 'cover'`.
+- **API Optimization:** Replaced multiple sequential `await` calls with `Promise.all` (e.g., fetching product details + categories simultaneously in `ProductDetailsScreen`) cutting load times in half.
+- **Optimistic UI:** Used for favorites to mask network latency.
+
+==================================================
+# 26. CURRENT FEATURE MATRIX
+==================================================
+| Feature | Status | Frontend | Backend | DB |
+|---|---|---|---|---|
+| User Login (Clerk) | ✅ Implemented | ✅ | ✅ | ✅ |
+| Product Search | ✅ Implemented | ✅ | ✅ | ✅ |
+| Dynamic Advertisements | ✅ Implemented | ✅ | ✅ | ✅ |
+| Favorites System | ✅ Implemented | ✅ | ✅ | ✅ |
+| Base64 Image Uploads | ✅ Implemented | ✅ | ✅ | ✅ |
+| Admin Dashboard | ✅ Implemented | ✅ | ✅ | ✅ |
+| AI Chat Assistant | 🔴 Not implemented | 🔴 | 🔴 | 🔴 |
+| True Relevance Scoring | 🔴 Not implemented | 🔴 | 🔴 | 🔴 |
+
+==================================================
+# 27. CURRENT ARCHITECTURE VS PREVIOUS ARCHITECTURE
+==================================================
+- **Uploads:** Moved from buggy `FormData` to stable `Base64 JSON`.
+- **Search:** Moved from a dedicated search page to an inline Home Screen state-machine (Suggesting -> Results) for a vastly superior UX.
+- **Product Details:** Outer `ScrollView` + Inner `FlatList` caused warnings. Now uses `ScrollView` + `ScrollView` to maintain manual image swiping without virtualization warnings.
+
+==================================================
+# 28. INTERVIEW PREPARATION
+==================================================
+**Most Important Technical Decisions:**
+1. **Base64 over FormData:** Proved debugging capability in React Native by identifying deep networking bugs and implementing a robust workaround.
+2. **NestJS over Express:** Showcases enterprise architecture understanding; DI and strict module boundaries ensure scalability.
+3. **Clerk Auth:** Demonstrates practical focus on business value rather than reinventing security wheels.
+4. **Optimistic UI:** Shows extreme focus on User Experience (UX).
+
+==================================================
+# 29. INTERVIEW QUESTIONS + ANSWERS
+==================================================
+**Q: How does Clerk authentication reach your NestJS backend?**
+A: The mobile app uses an Axios interceptor to request the current session token from Clerk, injecting it into the `Authorization` header. NestJS intercepts this request using a global Guard, verifies the JWT signature via Clerk's Node SDK, and attaches the user's ID to the request object.
+
+**Q: Why did the FormData upload fail?**
+A: React Native's Android networking layer has historical bugs when polyfilling the `FormData` object with raw binary files (throwing `Unsupported FormDataPart`). We bypassed this by converting images to base64 strings natively on the device and sending a standard JSON POST request, which is 100% stable.
+
+**Q: What caused the VirtualizedList warning and how did you fix it?**
+A: We nested a horizontal `FlatList` (inside the Product Card for image swiping) inside a horizontal `ScrollView` (the Related Products list). React Native flags this as unsafe. Since product cards only hold 3-5 images, I replaced the inner `FlatList` with a `ScrollView` + `pagingEnabled`, maintaining identical swipe functionality without the virtualization overhead or warning.
+
+==================================================
+# 30. "IF I FORGET EVERYTHING" QUICK REFERENCE
+==================================================
+- **Project Purpose:** Curated health-food directory with affiliate linking.
+- **Tech Stack:** React Native (Expo Router) + NestJS + Prisma + Supabase PG + Clerk.
+- **Main App Flow:** Login -> Home -> Search/Suggest -> Product Details -> Favorite.
+- **Admin Flow:** Admin Dashboard -> Add Product (Base64 Image Upload) -> Appears on Home.
+- **Known Pitfalls:** Do NOT use FormData for uploads. Do NOT nest FlatLists inside ScrollViews of the same orientation. Rebuild the dev APK via EAS if you add Native Modules like `expo-linear-gradient`.

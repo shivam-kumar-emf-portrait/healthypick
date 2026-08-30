@@ -18,6 +18,7 @@ enum Role {
 enum DestinationType {
   PRODUCT
   CATEGORY
+  BRAND
 }
 
 model User {
@@ -134,7 +135,7 @@ model Favorite {
 
 model Advertisement {
   id              String          @id @default(uuid())
-  title           String
+  title           String?
   subtitle        String?
   imageUrl        String
   imagePath       String?

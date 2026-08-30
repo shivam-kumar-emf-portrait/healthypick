@@ -3,7 +3,8 @@ import { DestinationType } from '@prisma/client';
 
 export class CreateAdvertisementDto {
   @IsString()
-  title: string;
+  @IsOptional()
+  title?: string;
 
   @IsString()
   @IsOptional()

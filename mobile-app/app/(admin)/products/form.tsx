@@ -8,6 +8,7 @@ import { api, uploadImage } from '../../../lib/api';
 import { RADIUS } from '../../../constants/theme';
 import { AnimatedPressable } from '../../../components/AnimatedPressable';
 import { useTheme } from '../../../context/ThemeContext';
+import { useRefreshStore } from '../../../store/refreshStore';
 
 const ImageUploaderUI = ({ title, aspect, pendingFile, confirmedFile, existingUrl, isExistingRemoved, onPick, onConfirm, onCancel, onRemoveConfirmed, onRemoveExisting, theme }: any) => {
   const ratio = aspect[0] / aspect[1];
@@ -78,6 +79,7 @@ export default function ProductForm() {
   const { id } = useLocalSearchParams();
   const router = useRouter();
   const isEditing = id !== 'new';
+  const triggerProductRefresh = useRefreshStore(state => state.triggerProductRefresh);
   
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -170,12 +172,18 @@ export default function ProductForm() {
   };
 
   const pickImage = async (type: 'main' | 'nutrition' | 'additional') => {
-    let result = await ImagePicker.launchImageLibraryAsync({
+    let options: ImagePicker.ImagePickerOptions = {
       mediaTypes: ImagePicker.MediaTypeOptions.Images,
       allowsEditing: true,
-      aspect: type === 'nutrition' ? [3, 4] : [16, 9], // 16:9 for products
       quality: 0.8,
-    });
+    };
+
+    if (type === 'main' || type === 'additional') {
+      options.aspect = [1, 1];
+    }
+    // For 'nutrition', omit 'aspect' to allow free cropping
+
+    let result = await ImagePicker.launchImageLibraryAsync(options);
 
     if (!result.canceled) {
       if (type === 'main') {
@@ -272,6 +280,7 @@ export default function ProductForm() {
         Alert.alert('Success', 'Product created successfully.');
       }
 
+      triggerProductRefresh();
       router.back();
     } catch (error: any) {
       console.error(error);
@@ -313,8 +322,8 @@ export default function ProductForm() {
 
       {/* Main Image Uploader */}
       <ImageUploaderUI
-        title="Main Image (16:9)"
-        aspect={[16, 9]}
+        title="Main Image (1:1)"
+        aspect={[1, 1]}
         pendingFile={pendingMainImageFile}
         confirmedFile={confirmedMainImageFile}
         existingUrl={existingMainImageUrl}
@@ -376,8 +385,8 @@ export default function ProductForm() {
       
       {/* Nutrition Image Uploader */}
       <ImageUploaderUI
-        title="Nutrition Label Image (3:4)"
-        aspect={[3, 4]}
+        title="Nutrition Label Image (Free Crop)"
+        aspect={[3, 4]} // Fallback for UI container ratio
         pendingFile={pendingNutritionImageFile}
         confirmedFile={confirmedNutritionImageFile}
         existingUrl={existingNutritionImageUrl}
@@ -442,7 +451,7 @@ export default function ProductForm() {
 
       {/* Additional Images Section */}
       <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8, marginTop: 16 }}>
-        <Text style={s.sectionTitle}>Additional Images (16:9)</Text>
+        <Text style={s.sectionTitle}>Additional Images (1:1)</Text>
         <TouchableOpacity onPress={() => pickImage('additional')} style={{ backgroundColor: theme.primaryGlow, padding: 8, borderRadius: 20 }}>
           <Plus size={20} color={theme.primary} />
         </TouchableOpacity>
@@ -452,7 +461,7 @@ export default function ProductForm() {
         <View key={i} style={{ marginBottom: 16 }}>
           <ImageUploaderUI
             title={`Additional Image ${i + 1}`}
-            aspect={[16, 9]}
+            aspect={[1, 1]}
             pendingFile={img.pendingFile}
             confirmedFile={img.confirmedFile}
             existingUrl={img.url}

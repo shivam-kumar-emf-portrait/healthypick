@@ -9,6 +9,7 @@ import { Skeleton } from '../../components/Skeleton';
 import { AnimatedPressable } from '../../components/AnimatedPressable';
 import { LayoutGrid, ArrowRight } from 'lucide-react-native';
 import { useTheme } from '../../context/ThemeContext';
+import { useRefreshStore } from '../../store/refreshStore';
 
 export default function CategoriesScreen() {
   const { theme, isDark } = useTheme();
@@ -16,13 +17,14 @@ export default function CategoriesScreen() {
   const [categories, setCategories] = useState([]);
   const [loading, setLoading] = useState(true);
   const router = useRouter();
+  const { lastCategoryUpdate } = useRefreshStore();
 
   useEffect(() => {
     api.get('/categories')
       .then(res => setCategories(res.data))
       .catch(console.error)
       .finally(() => setLoading(false));
-  }, []);
+  }, [lastCategoryUpdate]);
 
   const renderCategory = ({ item, index }: { item: any, index: number }) => {
     return (

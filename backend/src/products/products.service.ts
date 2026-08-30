@@ -17,6 +17,7 @@ export class ProductsService {
       where.OR = [
         { name: { contains: q, mode: 'insensitive' } },
         { brand: { contains: q, mode: 'insensitive' } },
+        { description: { contains: q, mode: 'insensitive' } },
       ];
     }
 
@@ -27,13 +28,14 @@ export class ProductsService {
       else if (sortBy === 'protein') orderBy.protein = order;
       else if (sortBy === 'sugar') orderBy.totalSugar = order;
       else orderBy.createdAt = 'desc'; // Default fallback
-    } else {
+    } else if (!q) {
+      // If there's a search query, skip default orderBy to allow manual relevance sorting
       orderBy.createdAt = 'desc';
     }
 
-    return this.prisma.product.findMany({
+    const products = await this.prisma.product.findMany({
       where,
-      orderBy,
+      orderBy: Object.keys(orderBy).length > 0 ? orderBy : undefined,
       include: {
         images: true,
         tags: true,
@@ -41,6 +43,32 @@ export class ProductsService {
         category: true,
       },
     });
+
+    // Apply manual relevance scoring if a search query is provided and no explicit sort is requested
+    if (q && !sortBy) {
+      const lowerQ = q.toLowerCase();
+      
+      const scoredProducts = products.map((prod) => {
+        const pName = prod.name.toLowerCase();
+        const pBrand = prod.brand.toLowerCase();
+        let pScore = 0;
+        
+        if (pName === lowerQ) pScore = 110;
+        else if (pName.startsWith(lowerQ)) pScore = 90;
+        else if (`${pBrand} ${pName}` === lowerQ) pScore = 95;
+        else if (pName.includes(lowerQ)) pScore = 70;
+        else if (pBrand === lowerQ) pScore = 85;
+        else if (pBrand.includes(lowerQ)) pScore = 60;
+        else pScore = 40; // Fallback for description matches
+        
+        return { prod, score: pScore };
+      });
+      
+      scoredProducts.sort((a, b) => b.score - a.score);
+      return scoredProducts.map((sp) => sp.prod);
+    }
+
+    return products;
   }
 
   async search(q: string) {
