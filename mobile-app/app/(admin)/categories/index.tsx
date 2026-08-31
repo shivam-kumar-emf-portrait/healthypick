@@ -1,6 +1,6 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useCallback } from 'react';
 import { View, Text, FlatList, Image, SafeAreaView, StatusBar, Alert, TextInput } from 'react-native';
-import { useRouter } from 'expo-router';
+import { useRouter, useFocusEffect } from 'expo-router';
 import { Plus, Edit2, Trash2, Search } from 'lucide-react-native';
 import { api } from '../../../lib/api';
 import { RADIUS } from '../../../constants/theme';
@@ -17,7 +17,11 @@ export default function CategoriesList() {
   const triggerCategoryRefresh = useRefreshStore(state => state.triggerCategoryRefresh);
   const router = useRouter();
 
-  useEffect(() => { fetchCategories(); }, []);
+  useFocusEffect(
+    useCallback(() => {
+      fetchCategories();
+    }, [])
+  );
 
   const fetchCategories = async () => {
     try {

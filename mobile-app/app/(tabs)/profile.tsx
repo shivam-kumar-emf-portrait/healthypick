@@ -1,5 +1,92 @@
-import { useEffect, useState } from 'react';
-import { View, Text, StyleSheet, SafeAreaView, ActivityIndicator, Switch, ScrollView, StatusBar, Alert } from 'react-native';
+import { useEffect, useState, useRef } from 'react';
+import { View, Text, StyleSheet, SafeAreaView, ActivityIndicator, Switch, ScrollView, StatusBar, Alert, Animated, Easing, Dimensions } from 'react-native';
+
+const { width, height } = Dimensions.get('window');
+
+const UnauthenticatedView = ({ theme, isDark, router }: any) => {
+  const fadeAnim = useRef(new Animated.Value(0)).current;
+  const slideAnim = useRef(new Animated.Value(40)).current;
+  const scaleAnim = useRef(new Animated.Value(0.9)).current;
+
+  useEffect(() => {
+    Animated.parallel([
+      Animated.timing(fadeAnim, {
+        toValue: 1,
+        duration: 800,
+        useNativeDriver: true,
+        easing: Easing.out(Easing.cubic)
+      }),
+      Animated.timing(slideAnim, {
+        toValue: 0,
+        duration: 800,
+        useNativeDriver: true,
+        easing: Easing.out(Easing.cubic)
+      }),
+      Animated.timing(scaleAnim, {
+        toValue: 1,
+        duration: 800,
+        useNativeDriver: true,
+        easing: Easing.out(Easing.back(1.5))
+      })
+    ]).start();
+  }, []);
+
+  return (
+    <SafeAreaView style={{ flex: 1, backgroundColor: theme.background, overflow: 'hidden' }}>
+      <StatusBar barStyle={isDark ? 'light-content' : 'dark-content'} backgroundColor={theme.background} />
+      
+      {/* Decorative Blobs */}
+      <View style={{ position: 'absolute', top: -height * 0.1, left: -width * 0.2, width: width * 0.8, height: width * 0.8, borderRadius: width * 0.4, backgroundColor: theme.primary, opacity: isDark ? 0.08 : 0.05 }} />
+      <View style={{ position: 'absolute', bottom: -height * 0.1, right: -width * 0.2, width: width * 0.6, height: width * 0.6, borderRadius: width * 0.3, backgroundColor: theme.accentAlt, opacity: isDark ? 0.08 : 0.05 }} />
+
+      <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center', padding: 24, zIndex: 10 }}>
+        <Animated.View style={{ 
+          opacity: fadeAnim, 
+          transform: [{ translateY: slideAnim }, { scale: scaleAnim }],
+          alignItems: 'center',
+          width: '100%'
+        }}>
+          <View style={{ 
+            width: 100, height: 100, borderRadius: 32, 
+            backgroundColor: theme.surfaceGlass, borderWidth: 1, borderColor: theme.border, 
+            justifyContent: 'center', alignItems: 'center', marginBottom: 24,
+            shadowColor: theme.primary, shadowOffset: { width: 0, height: 8 }, shadowOpacity: 0.15, shadowRadius: 16, elevation: 10
+          }}>
+            <User size={48} color={theme.primary} strokeWidth={2.5} />
+          </View>
+          
+          <Text style={{ fontSize: 28, fontWeight: '900', color: theme.textPrimary, marginBottom: 12, textAlign: 'center', letterSpacing: -0.5 }}>
+            Welcome to HealthyPick
+          </Text>
+          <Text style={{ fontSize: 16, color: theme.textSecondary, textAlign: 'center', marginBottom: 48, lineHeight: 24, paddingHorizontal: 16 }}>
+            Sign in to save your favorite health products and unlock personalized dietary insights.
+          </Text>
+          
+          <AnimatedPressable
+            style={{ 
+              backgroundColor: theme.primary, width: '100%', paddingVertical: 18, borderRadius: RADIUS.full, 
+              alignItems: 'center', marginBottom: 16, 
+              shadowColor: theme.primary, shadowOffset: { width: 0, height: 6 }, shadowOpacity: 0.3, shadowRadius: 12, elevation: 8 
+            }}
+            onPress={() => router.push('/(auth)/login')}
+          >
+            <Text style={{ color: '#fff', fontSize: 17, fontWeight: '800', letterSpacing: 0.5 }}>Sign In</Text>
+          </AnimatedPressable>
+          
+          <AnimatedPressable
+            style={{ 
+              backgroundColor: 'transparent', width: '100%', paddingVertical: 18, borderRadius: RADIUS.full, 
+              alignItems: 'center', borderWidth: 2, borderColor: theme.border 
+            }}
+            onPress={() => router.push('/(auth)/register')}
+          >
+            <Text style={{ color: theme.textPrimary, fontSize: 17, fontWeight: '700', letterSpacing: 0.5 }}>Create Account</Text>
+          </AnimatedPressable>
+        </Animated.View>
+      </View>
+    </SafeAreaView>
+  );
+};
 import { useAuth, useUser } from '@clerk/clerk-expo';
 import { useRouter } from 'expo-router';
 import { User, LogOut, Settings, Shield, Heart, Moon, Sun, ChevronRight } from 'lucide-react-native';
@@ -47,32 +134,7 @@ export default function ProfileScreen() {
   }
 
   if (!isSignedIn) {
-    return (
-      <SafeAreaView style={{ flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: theme.background, padding: 24 }}>
-        <StatusBar barStyle={isDark ? 'light-content' : 'dark-content'} backgroundColor={theme.background} />
-        <View style={{ width: 80, height: 80, borderRadius: 24, backgroundColor: theme.surfaceGlass, borderWidth: 1, borderColor: theme.border, justifyContent: 'center', alignItems: 'center', marginBottom: 20 }}>
-          <User size={36} color={theme.textSecondary} />
-        </View>
-        <Text style={{ fontSize: 24, fontWeight: '800', color: theme.textPrimary, marginBottom: 10, textAlign: 'center' }}>Sign in to your account</Text>
-        <Text style={{ fontSize: 15, color: theme.textSecondary, textAlign: 'center', marginBottom: 40, lineHeight: 22 }}>
-          Save your favorite products and sync your AI chat history.
-        </Text>
-        
-        <AnimatedPressable
-          style={{ backgroundColor: theme.primary, width: '100%', paddingVertical: 16, borderRadius: RADIUS.lg, alignItems: 'center', marginBottom: 14, shadowColor: theme.primary, shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.4, shadowRadius: 12, elevation: 6 }}
-          onPress={() => router.push('/(auth)/login')}
-        >
-          <Text style={{ color: '#fff', fontSize: 16, fontWeight: '800' }}>Sign In</Text>
-        </AnimatedPressable>
-        
-        <AnimatedPressable
-          style={{ backgroundColor: theme.surfaceGlass, width: '100%', paddingVertical: 16, borderRadius: RADIUS.lg, alignItems: 'center', borderWidth: 1.5, borderColor: theme.surfaceGlassBorder }}
-          onPress={() => router.push('/(auth)/register')}
-        >
-          <Text style={{ color: theme.textPrimary, fontSize: 16, fontWeight: '700' }}>Create Account</Text>
-        </AnimatedPressable>
-      </SafeAreaView>
-    );
+    return <UnauthenticatedView theme={theme} isDark={isDark} router={router} />;
   }
 
   const initials = user?.firstName ? user.firstName[0].toUpperCase() : '?';

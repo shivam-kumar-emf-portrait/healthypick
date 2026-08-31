@@ -1,6 +1,6 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useCallback } from 'react';
 import { View, Text, FlatList, Image, TextInput, SafeAreaView, StatusBar, Alert } from 'react-native';
-import { useRouter } from 'expo-router';
+import { useRouter, useFocusEffect } from 'expo-router';
 import { Plus, Edit2, Trash2, Search } from 'lucide-react-native';
 import { api } from '../../../lib/api';
 import { RADIUS } from '../../../constants/theme';
@@ -17,7 +17,11 @@ export default function ProductsList() {
   const triggerProductRefresh = useRefreshStore(state => state.triggerProductRefresh);
   const router = useRouter();
 
-  useEffect(() => { fetchProducts(); }, []);
+  useFocusEffect(
+    useCallback(() => {
+      fetchProducts();
+    }, [])
+  );
 
   const fetchProducts = async () => {
     try {

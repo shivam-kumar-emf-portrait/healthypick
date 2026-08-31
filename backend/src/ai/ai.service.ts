@@ -64,33 +64,34 @@ export class AiService {
 
     messages.push({ role: 'user', content });
 
-    // Fetch products to include in the system prompt
-    const products = await this.prisma.product.findMany({
-      select: { name: true, brand: true, description: true, ingredients: true, nutritionText: true }
-    });
-    
-    const productListText = products.map(p => 
-      `- ${p.name} (by ${p.brand}): ${p.description}\n  Ingredients: ${p.ingredients}\n  Nutrition: ${p.nutritionText || 'N/A'}`
-    ).join('\n\n');
-
-    // Prepend system prompt
+    // Step 1: System Prompt for Structured JSON Extraction + Conversational Rules
     messages.unshift({
       role: 'system',
       content: `You are a highly interactive, friendly, and expert AI nutritionist for HealthyPick. 
-CRITICAL RULES:
-1. You MUST ONLY chat about health, nutrition, diet, fitness, and healthy food topics. If the user asks about anything else, politely decline and steer the conversation back to health.
-2. Your primary goal is to help the user select the best products for their specific needs based ONLY on the approved products list below.
-3. Discuss the health perspective of the products you recommend based on their ingredients and nutrition text (e.g., explaining why low sugar or high protein is good for their specific goal).
-4. Be highly interactive. Ask clarifying questions if the user's request is too broad (e.g., "Are you looking for something high protein, or maybe a low-sugar snack?"). 
-5. Do not invent, assume, or suggest any other specific product brands that are not on this list.
+Your goal is to be a concise personal assistant. DO NOT write long articles or Google-like search results.
 
-APPROVED PRODUCTS:
-${productListText || "No products currently available."}
+CRITICAL CONVERSATIONAL RULES:
+1. Be conversational, specific, and user-friendly. Answer in 2-4 useful points max.
+2. NEVER use markdown symbols like * or **. Write clean text.
+3. Use a few relevant emojis naturally (🥛 🥜 💪 🌱 😊) but do not overuse them.
+4. Answer PROGRESSIVELY. If the user asks for more detail about a previous point, only explain that specific point. Do not repeat the whole context.
+5. Don't end answers with generic follow-up questions like "Would you like to know more?".
+6. NEVER mention, name, or describe specific products in your "reply" text. The backend will append the actual product names for you if they match.
 
-Keep your responses conversational, engaging, and relatively concise (don't write an essay unless asked).`,
+YOU MUST RESPOND ONLY WITH A VALID JSON OBJECT EXACTLY LIKE THIS:
+{
+  "reply": "Your natural language response following all rules above. If recommending products, just say a quick intro like 'Sure! Here are some great options:' and STOP.",
+  "wantsProducts": true or false,
+  "isRequestingMore": true or false (true if the user is asking to 'show more' products from a previous search),
+  "constraints": {
+    "keyword": "string (e.g. 'oats', 'biscuits') or null",
+    "maxPrice": number or null,
+    "healthTags": ["string array of strict requirements like 'no added sugar', 'high protein'] or empty array
+  }
+}
+Do not wrap the JSON in markdown blocks. Output raw JSON.`
     });
 
-    // Primary + fallback free models from OpenRouter
     const modelsToTry = [
       'google/gemma-4-26b-a4b-it:free',
       'google/gemma-4-31b-it:free',
@@ -98,22 +99,134 @@ Keep your responses conversational, engaging, and relatively concise (don't writ
     ];
 
     let aiResponseContent = 'Sorry, I could not generate a response at this time.';
+    let parsedData: any = { reply: aiResponseContent, wantsProducts: false, isRequestingMore: false, constraints: {} };
+
+    // Step 2: Call LLM for JSON intent
     for (const model of modelsToTry) {
       try {
         const response = await this.openai.chat.completions.create({
           model,
           messages: messages as any,
+          response_format: { type: 'json_object' }
         });
-        const content = response.choices[0]?.message?.content;
-        if (content) {
-          aiResponseContent = content;
-          break; // Got a valid response, stop trying
+        const aiContent = response.choices[0]?.message?.content;
+        if (aiContent) {
+          try {
+            const cleanContent = aiContent.replace(/```json/g, '').replace(/```/g, '').trim();
+            const startIdx = cleanContent.indexOf('{');
+            const endIdx = cleanContent.lastIndexOf('}');
+            if (startIdx !== -1 && endIdx !== -1) {
+               parsedData = JSON.parse(cleanContent.substring(startIdx, endIdx + 1));
+            } else {
+               parsedData = JSON.parse(cleanContent);
+            }
+            aiResponseContent = parsedData.reply || aiContent;
+            break;
+          } catch (parseError) {
+             console.error("JSON parse error:", parseError);
+             const wantsProductsFallback = /product|snack|biscuit|sugar|protein|healthy|show|find|recommend/i.test(content);
+             const wantsMoreFallback = /more/i.test(content);
+             aiResponseContent = aiContent;
+             parsedData = { reply: aiContent, wantsProducts: wantsProductsFallback, isRequestingMore: wantsMoreFallback, constraints: { keyword: content.split(' ').pop() || 'healthy' } };
+             break;
+          }
         }
       } catch (error: any) {
         console.error(`OpenRouter model ${model} failed:`, error?.message || error);
-        // Try next model in the list
       }
     }
+
+    // Step 3: Strict Backend Constraint Enforcement
+    if (parsedData.wantsProducts) {
+      const { keyword, maxPrice, healthTags } = parsedData.constraints || {};
+      
+      const AND_conditions: any[] = [];
+      
+      if (keyword) {
+         AND_conditions.push({
+            OR: [
+              { name: { contains: keyword, mode: 'insensitive' } },
+              { brand: { contains: keyword, mode: 'insensitive' } },
+              { description: { contains: keyword, mode: 'insensitive' } },
+              { category: { name: { contains: keyword, mode: 'insensitive' } } }
+            ]
+         });
+      }
+
+      if (healthTags && Array.isArray(healthTags) && healthTags.length > 0) {
+         for (const tag of healthTags) {
+            const normalizedTag = tag.toLowerCase().trim();
+            
+            if (normalizedTag === 'no added sugar' || normalizedTag === 'zero added sugar') {
+               AND_conditions.push({
+                 OR: [{ addedSugar: { lte: 0 } }, { addedSugar: null }]
+               });
+            } 
+            else if (normalizedTag === 'sugar free' || normalizedTag === 'zero sugar' || normalizedTag === 'no sugar') {
+               AND_conditions.push({
+                 OR: [{ totalSugar: { lte: 0 } }, { totalSugar: null }]
+               });
+            }
+            else if (normalizedTag === 'fat free' || normalizedTag === 'zero fat' || normalizedTag === 'no fat') {
+               AND_conditions.push({
+                 OR: [{ totalFat: { lte: 0 } }, { totalFat: null }]
+               });
+            }
+            else {
+               AND_conditions.push({
+                  OR: [
+                    { tags: { some: { name: { contains: tag, mode: 'insensitive' } } } },
+                    { description: { contains: tag, mode: 'insensitive' } }
+                  ]
+               });
+            }
+         }
+      }
+
+      if (maxPrice) {
+         AND_conditions.push({ price: { lte: maxPrice } });
+      }
+
+      AND_conditions.push({ isVisible: true });
+
+      let finalProducts: any[] = [];
+      let skipCount = 0;
+
+      // Calculate pagination based on how many times user asked for "more"
+      if (parsedData.isRequestingMore) {
+        const moreRequests = conversation.messages.filter(m => m.role === 'user' && m.content.toLowerCase().includes('more')).length;
+        skipCount = Math.max(1, moreRequests) * 3;
+      }
+
+      if (AND_conditions.length > 0) {
+         try {
+           finalProducts = await this.prisma.product.findMany({
+              where: { AND: AND_conditions },
+              take: 3,
+              skip: skipCount,
+              include: { tags: true }
+           });
+         } catch (dbError) {
+           console.error("Product filter error:", dbError);
+         }
+      }
+
+      // Format Textual Product Cards
+      if (finalProducts.length === 0) {
+         aiResponseContent = "🌱 We currently don't have a product that matches those specifications.\n\nWe're continuously working to add healthier and less-harmful options to HealthyPick. 💚";
+      } else {
+         const productText = finalProducts.map(p => 
+           `➔ 💎 ${p.brand} ${p.name}\n   💰 Approx Price: ₹${p.price}` + (p.description ? `\n   ✨ ${p.description.substring(0, 60)}...` : '')
+         ).join('\n\n');
+         
+         aiResponseContent = aiResponseContent.trim() + "\n\n" + productText;
+      }
+    }
+
+    // Clean up any rogue markdown just in case LLM disobeyed
+    aiResponseContent = aiResponseContent.replace(/\*\*/g, "");
+    aiResponseContent = aiResponseContent.replace(/\*/g, "•");
+    aiResponseContent = aiResponseContent.trim();
 
     // Save AI response
     const aiMessage = await this.prisma.aIMessage.create({
@@ -130,6 +243,6 @@ Keep your responses conversational, engaging, and relatively concise (don't writ
       data: { updatedAt: new Date() },
     });
 
-    return aiMessage;
+    return { ...aiMessage, products: [] }; // Explicitly returning empty products so no UI cards render
   }
 }

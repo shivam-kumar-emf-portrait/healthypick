@@ -1,5 +1,6 @@
 import { useState, useRef, useEffect } from 'react';
 import { View, Text, StyleSheet, TextInput, FlatList, SafeAreaView, KeyboardAvoidingView, Platform, LayoutAnimation, UIManager, ScrollView, StatusBar, Keyboard } from 'react-native';
+import Animated, { FadeInUp } from 'react-native-reanimated';
 import { Send, Sparkles, Bot } from 'lucide-react-native';
 import { api } from '../../lib/api';
 import { RADIUS } from '../../constants/theme';
@@ -96,7 +97,10 @@ export default function ChatScreen() {
   const renderMessage = ({ item }: { item: any }) => {
     const isUser = item.role === 'user';
     return (
-      <View style={[{ flexDirection: 'row', marginBottom: 16, alignItems: 'flex-end' }, isUser ? { justifyContent: 'flex-end' } : { justifyContent: 'flex-start' }]}>
+      <Animated.View 
+        entering={FadeInUp.duration(400).springify()}
+        style={[{ flexDirection: 'row', marginBottom: 16, alignItems: 'flex-end' }, isUser ? { justifyContent: 'flex-end' } : { justifyContent: 'flex-start' }]}
+      >
         {!isUser && (
           <View style={{ backgroundColor: theme.aiAccent, width: 34, height: 34, borderRadius: 17, justifyContent: 'center', alignItems: 'center', marginRight: 8, shadowColor: theme.aiAccent, shadowOffset: { width: 0, height: 0 }, shadowOpacity: 0.6, shadowRadius: 10, elevation: 4 }}>
             <Sparkles size={16} color="#fff" />
@@ -114,7 +118,7 @@ export default function ChatScreen() {
             <TypeWriterText text={item.content} isTyping={item.isTyping} theme={theme} />
           )}
         </View>
-      </View>
+      </Animated.View>
     );
   };
 

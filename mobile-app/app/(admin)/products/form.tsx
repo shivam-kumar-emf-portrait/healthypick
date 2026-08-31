@@ -84,6 +84,7 @@ export default function ProductForm() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [categories, setCategories] = useState<any[]>([]);
+  const [categorySearchQuery, setCategorySearchQuery] = useState('');
 
   const [name, setName] = useState('');
   const [brand, setBrand] = useState('');
@@ -357,8 +358,15 @@ export default function ProductForm() {
 
       <View style={{ marginBottom: 16 }}>
         <Text style={s.label}>Category *</Text>
+        <TextInput 
+          style={[s.input, { marginBottom: 8 }]} 
+          value={categorySearchQuery} 
+          onChangeText={setCategorySearchQuery} 
+          placeholder="Search categories..." 
+          placeholderTextColor={theme.textTertiary} 
+        />
         <ScrollView horizontal showsHorizontalScrollIndicator={false}>
-          {categories.map(c => (
+          {categories.filter(c => c.name.toLowerCase().includes(categorySearchQuery.toLowerCase())).map(c => (
             <AnimatedPressable
               key={c.id}
               style={[s.catBadge, categoryId === c.id && s.catBadgeActive]}
