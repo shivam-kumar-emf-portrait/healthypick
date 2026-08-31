@@ -51,8 +51,7 @@ export function Navbar() {
               </Link>
             ))}
             <a
-              href="/downloads/healthypick.apk"
-              download
+              href="https://github.com/shivam-kumar-emf-portrait/healthypick/releases/latest/download/healthypick.apk"
               className="inline-flex items-center gap-2 bg-brand-600 hover:bg-brand-700 text-white px-4 py-2 rounded-full text-sm font-medium transition-colors shadow-lg shadow-brand-500/20"
             >
               <Download size={16} />
@@ -86,8 +85,7 @@ export function Navbar() {
               </Link>
             ))}
             <a
-              href="/downloads/healthypick.apk"
-              download
+              href="https://github.com/shivam-kumar-emf-portrait/healthypick/releases/latest/download/healthypick.apk"
               className="mt-4 flex items-center justify-center gap-2 bg-brand-600 text-white px-4 py-3 rounded-xl text-base font-medium shadow-lg shadow-brand-500/20"
             >
               <Download size={20} />

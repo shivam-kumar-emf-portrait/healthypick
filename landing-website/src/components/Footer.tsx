@@ -26,7 +26,7 @@ export function Footer() {
               <li><Link href="#how-it-works" className="text-slate-500 hover:text-brand-600 dark:hover:text-brand-500">How It Works</Link></li>
               <li><Link href="#showcase" className="text-slate-500 hover:text-brand-600 dark:hover:text-brand-500">App Showcase</Link></li>
               <li>
-                <a href="/downloads/healthypick.apk" download className="text-slate-500 hover:text-brand-600 dark:hover:text-brand-500 font-medium">
+                <a href="https://github.com/shivam-kumar-emf-portrait/healthypick/releases/latest/download/healthypick.apk" className="text-slate-500 hover:text-brand-600 dark:hover:text-brand-500 font-medium">
                   Download APK
                 </a>
               </li>

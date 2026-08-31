@@ -42,8 +42,7 @@ export default function Home() {
               
               <div className="flex flex-col sm:flex-row gap-4">
                 <a 
-                  href="/downloads/healthypick.apk"
-                  download
+                  href="https://github.com/shivam-kumar-emf-portrait/healthypick/releases/latest/download/healthypick.apk"
                   className="inline-flex justify-center items-center gap-2 bg-brand-600 hover:bg-brand-700 text-white px-8 py-4 rounded-full text-lg font-semibold transition-all shadow-xl shadow-brand-500/20 hover:scale-105"
                 >
                   <Download size={24} />
@@ -265,8 +264,7 @@ export default function Home() {
             Join the community discovering better packaged foods. Download HealthyPick for Android today.
           </p>
           <a 
-            href="/downloads/healthypick.apk"
-            download
+            href="https://github.com/shivam-kumar-emf-portrait/healthypick/releases/latest/download/healthypick.apk"
             className="inline-flex justify-center items-center gap-2 bg-white text-brand-700 hover:bg-brand-50 px-8 py-4 rounded-full text-lg font-bold transition-all shadow-xl hover:scale-105"
           >
             <Download size={24} />
